@@ -3,6 +3,8 @@
 ## Unreleased
 
 * [THORN-812] Update PyTango to 10.3.2.
+* [THORN-824] Build a slim runtime image on ska-python 1.1.5.
+* [THORN-824] Remove fastapi, uvicorn, google-auth and pre-commit, which PaSD does not use.
 
 ## 9.0.3
 
