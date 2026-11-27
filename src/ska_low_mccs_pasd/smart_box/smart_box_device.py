@@ -1040,10 +1040,8 @@ class MccsSmartBox(MccsBaseDevice):
                     )
 
         except AssertionError as e:
-            self.logger.debug(
-                f"""The attribute {attr_name} pushed from MccsPasdBus
-                device does not exist in MccsSmartBox"""
-            )
+            self.logger.debug(f"""The attribute {attr_name} pushed from MccsPasdBus
+                device does not exist in MccsSmartBox""")
             self.logger.error(repr(e))
 
     def _threshold_differences(self: MccsSmartBox) -> dict:

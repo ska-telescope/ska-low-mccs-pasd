@@ -6,6 +6,7 @@
 # Distributed under the terms of the BSD 3-clause new license.
 # See LICENSE for more info.
 """This module contains the tests of the field_station component manager."""
+
 from __future__ import annotations
 
 import json
@@ -497,7 +498,6 @@ class TestFieldStationComponentManager:
         "ska_low_mccs_pasd.field_station."
         "field_station_component_manager.MccsCommandProxy"
     )
-    # pylint: disable=too-many-arguments, too-many-positional-arguments
     def test_abort_during_on(
         self: TestFieldStationComponentManager,
         mock_command_cls: unittest.mock.Mock,

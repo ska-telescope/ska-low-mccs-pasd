@@ -7,7 +7,6 @@
 # See LICENSE for more info.
 """This subpackage implements FNDH functionality for MCCS."""
 
-
 __all__ = [
     "FndhComponentManager",
     "FndhHealthModel",

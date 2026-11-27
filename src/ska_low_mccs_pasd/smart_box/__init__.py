@@ -7,7 +7,6 @@
 # See LICENSE for more info.
 """This subpackage implements SmartBox functionality for MCCS."""
 
-
 __all__ = [
     "SmartBoxHealthModel",
     "SmartBoxComponentManager",
