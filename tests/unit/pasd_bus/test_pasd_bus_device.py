@@ -28,6 +28,7 @@ from ska_tango_testing.mock.placeholders import Anything, OneOf
 from ska_tango_testing.mock.tango import MockTangoEventCallbackGroup
 
 from ska_low_mccs_pasd.pasd_data import PasdData
+from tests.conftest import assert_no_event_within
 from tests.harness import INPUT_VOLTAGE_THRESHOLDS, PasdTangoTestHarness
 
 # TODO: Weird hang-at-garbage-collection bug
@@ -1508,9 +1509,9 @@ def test_only_poll_on_smartboxes(
                 getattr(pasd_bus_device, f"smartbox{smartbox_id}InputVoltage")
             with pytest.raises(tango.DevFailed):
                 getattr(pasd_bus_device, f"smartbox{smartbox_id}Uptime")
-            change_event_callbacks[
-                f"smartbox{isolated_sb_id}Uptime"
-            ].assert_not_called()
+            assert_no_event_within(
+                change_event_callbacks[f"smartbox{isolated_sb_id}Uptime"]
+            )
 
     # Turn on the remaining smartbox and check its Uptime attribute is updated
     desired_port_powers[isolated_sb_index] = True
@@ -1636,13 +1637,13 @@ def test_smartbox_fault_recorded(
 
     smartbox_simulator.simulate_fault(True)
 
-    # PasdBus state doesn't change for a GATEWAY_NO_RESPONSE as this
-    # means that communications is established to the gateway
-    change_event_callbacks["state"].assert_not_called()
-
     change_event_callbacks["smartboxFailedPollCount"].assert_change_event(
         Anything, lookahead=15
     )
+    # The failed poll is recorded, but PasdBus state doesn't change for a
+    # GATEWAY_NO_RESPONSE as this means that communications is established
+    # to the gateway
+    assert_no_event_within(change_event_callbacks["state"])
     failed_polls = pasd_bus_device.read_attribute("smartboxFailedPollCount").value
     faulted_smartbox_index = smartbox_id - 1
     assert failed_polls[faulted_smartbox_index] > 0

@@ -32,6 +32,7 @@ from ska_tango_testing.mock.placeholders import Anything
 from ska_tango_testing.mock.tango import MockTangoEventCallbackGroup
 
 from ska_low_mccs_pasd import MccsFNDH
+from tests.conftest import assert_no_event_within
 from tests.harness import PasdTangoTestHarness
 
 # TODO: Weird hang-at-garbage-collection bug
@@ -744,7 +745,7 @@ def test_pasd_status_health(
     if health_state != HealthState.OK:
         change_event_callbacks["healthState"].assert_change_event(health_state)
     else:
-        change_event_callbacks["healthState"].assert_not_called()
+        assert_no_event_within(change_event_callbacks["healthState"])
     assert healthful_fndh_device.healthstate == health_state
     assert healthful_fndh_device.state() == dev_state
 

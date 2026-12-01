@@ -21,6 +21,8 @@ from ska_control_model import AdminMode, HealthState, ResultCode
 from ska_low_pasd_driver import FnccSimulator, FndhSimulator, SmartboxSimulator
 from ska_tango_testing.mock.tango import MockTangoEventCallbackGroup
 
+from tests.conftest import assert_no_event_within
+
 gc.disable()  # Bug in garbage collection causes tests to hang.
 TIMEOUT = 30
 
@@ -42,6 +44,8 @@ def change_event_callbacks_fixture(
         "field_station_healthstate",
         "fndh_state",
         "fndh_healthstate",
+        "fncc_healthstate",
+        "pasd_bus_healthstate",
     ]
     for smartbox_id in smartbox_ids_to_test:
         attrs.append(f"smartbox_{smartbox_id}_state")
@@ -181,7 +185,7 @@ class TestFieldStationHealth:
         change_event_callbacks["field_station_healthstate"].assert_change_event(
             HealthState.OK, lookahead=5, consume_nonmatches=True
         )
-        change_event_callbacks["field_station_healthstate"].assert_not_called()
+        assert_no_event_within(change_event_callbacks["field_station_healthstate"])
 
     def _check_devices_on_and_healthy(
         self: TestFieldStationHealth,
@@ -219,7 +223,7 @@ class TestFieldStationHealth:
         wait_for_lrcs_to_finish: Callable,
     ) -> (
         None
-    ):  # pylint: disable=too-many-statements, too-many-arguments, too-many-positional-arguments
+    ):  # pylint: disable=too-many-statements, too-many-arguments, too-many-positional-arguments, too-many-locals
         """
         Test the health aggregation of the Field Station device.
 
@@ -278,6 +282,17 @@ class TestFieldStationHealth:
             change_event_callbacks[
                 f"smartbox_{smartbox_id}_healthstate"
             ].assert_change_event(HealthState.OK, lookahead=2, consume_nonmatches=True)
+        for device, key in [
+            (fndh_device, "fndh_healthstate"),
+            (fncc_device, "fncc_healthstate"),
+            (pasd_bus_device, "pasd_bus_healthstate"),
+        ]:
+            device.subscribe_event(
+                "healthState", tango.EventType.CHANGE_EVENT, change_event_callbacks[key]
+            )
+            change_event_callbacks[key].assert_change_event(
+                HealthState.OK, lookahead=5, consume_nonmatches=True
+            )
         self._check_devices_on_and_healthy(devices)
 
         assert json.loads(field_station_device.healthThresholds)["smartboxes"] == [
@@ -356,7 +371,7 @@ class TestFieldStationHealth:
             HealthState.OK
         )
         assert field_station_device.healthState == HealthState.OK
-        change_event_callbacks["field_station_healthstate"].assert_not_called()
+        assert_no_event_within(change_event_callbacks["field_station_healthstate"])
 
         # Change thresholds and repeat the above test.
         # 2 Failed = Failed
@@ -429,7 +444,7 @@ class TestFieldStationHealth:
         change_event_callbacks["field_station_healthstate"].assert_change_event(
             HealthState.DEGRADED
         )
-        change_event_callbacks["field_station_healthstate"].assert_not_called()
+        assert_no_event_within(change_event_callbacks["field_station_healthstate"])
         assert field_station_device.healthState == HealthState.DEGRADED
 
         # Check f2f threshold.
@@ -445,7 +460,7 @@ class TestFieldStationHealth:
         change_event_callbacks["field_station_healthstate"].assert_change_event(
             HealthState.FAILED
         )
-        change_event_callbacks["field_station_healthstate"].assert_not_called()
+        assert_no_event_within(change_event_callbacks["field_station_healthstate"])
         assert field_station_device.healthState == HealthState.FAILED
 
         # Reset

@@ -15,11 +15,10 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Final
+from typing import Any, Final
 
 import pytest
 import tango
-from ska_tango_testing.mock.tango import MockTangoEventCallbackGroup
 
 MAX_NUMBER_OF_SMARTBOXES_PER_STATION: Final = 24
 NUMBER_OF_ANTENNAS: Final = 256
@@ -72,23 +71,33 @@ def station_label_fixture() -> str | None:
     return os.environ.get("STATION_LABEL") or "ci-1"
 
 
-# pylint: disable=too-few-public-methods
-class Helpers:
-    """Static helper functions for tests."""
+# The PaSD bus polls one device every 0.1 s, round-robin over the FNDH, the FNCC
+# and up to 24 smartboxes, so one round takes about 2.6 s. A window longer than
+# that lets every polled device be read at least once.
+NO_EVENT_WINDOW: Final = 3.0
 
-    @staticmethod
-    def print_change_event_queue(
-        change_event_callbacks: MockTangoEventCallbackGroup,
-        attr_name: str,
-    ) -> None:
-        """
-        Print the change event callback queue of the given attribute for debugging.
 
-        :param change_event_callbacks: dictionary of mock change event callbacks
-        :param attr_name: attribute in the change event callback group to print
-        """
-        print(f"{attr_name} change event queue:")
-        for node in change_event_callbacks[
-            attr_name
-        ]._callable._consumer_view._iterable:
-            print(node.payload["attribute_value"])
+def assert_no_event_within(callback: Any, window: float = NO_EVENT_WINDOW) -> None:
+    """
+    Assert that a mock callback is not called within a short window.
+
+    ``assert_not_called`` waits for the full timeout of the callback group,
+    which is 26 to 45 seconds in these tests. This waits for ``window`` only.
+    ska-tango-testing has no public per-call timeout, so this sets both
+    timeouts it uses for the duration of the check. The callback's view sets
+    the overall deadline, and the shared item group sets each blocking read
+    from the event queue.
+
+    :param callback: a callback from a ``MockCallableGroup`` or a
+        ``MockTangoEventCallbackGroup``
+    :param window: time in seconds to wait for a call
+    """
+    callable_ = getattr(callback, "_callable", callback)
+    view = callable_._consumer_view._iterable
+    item_group = view._item_group
+    timeouts = (view._timeout, item_group._timeout)
+    view._timeout = item_group._timeout = window  # pylint: disable=protected-access
+    try:
+        callback.assert_not_called()
+    finally:
+        view._timeout, item_group._timeout = timeouts

@@ -25,6 +25,7 @@ from ska_tango_testing.mock.placeholders import Anything
 
 from ska_low_mccs_pasd import PasdData
 from ska_low_mccs_pasd.smart_box import SmartBoxComponentManager, _PasdBusProxy
+from tests.conftest import assert_no_event_within
 from tests.harness import (
     PasdTangoTestHarness,
     PasdTangoTestHarnessContext,
@@ -263,7 +264,7 @@ class TestSmartBoxComponentManager:
         # check that the communication state goes to DISABLED after stop communication.
         smartbox_component_manager.stop_communicating()
         mock_callbacks["communication_state"].assert_call(CommunicationStatus.DISABLED)
-        mock_callbacks["communication_state"].assert_not_called()
+        assert_no_event_within(mock_callbacks["communication_state"])
 
     def test_wait_for_fndh_port_state_times_out(
         self: TestSmartBoxComponentManager,

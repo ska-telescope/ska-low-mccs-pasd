@@ -19,6 +19,7 @@ from ska_low_mccs_common.testing.mock import MockDeviceBuilder
 from ska_tango_testing.mock import MockCallableGroup
 
 from ska_low_mccs_pasd.fncc import FnccComponentManager, _PasdBusProxy
+from tests.conftest import assert_no_event_within
 from tests.harness import (
     PasdTangoTestHarness,
     PasdTangoTestHarnessContext,
@@ -164,7 +165,7 @@ class TestFnccComponentManager:
         mock_callbacks["communication_state"].assert_call(
             CommunicationStatus.ESTABLISHED
         )
-        mock_callbacks["communication_state"].assert_not_called()
+        assert_no_event_within(mock_callbacks["communication_state"])
         assert (
             fncc_component_manager.communication_state
             == CommunicationStatus.ESTABLISHED
@@ -173,4 +174,4 @@ class TestFnccComponentManager:
         # check that the communication state goes to DISABLED after stop communication.
         fncc_component_manager.stop_communicating()
         mock_callbacks["communication_state"].assert_call(CommunicationStatus.DISABLED)
-        mock_callbacks["communication_state"].assert_not_called()
+        assert_no_event_within(mock_callbacks["communication_state"])

@@ -40,10 +40,9 @@ from ska_tango_testing.mock.placeholders import Anything, OneOf
 from ska_tango_testing.mock.tango import MockTangoEventCallbackGroup
 
 from ska_low_mccs_pasd.fndh import FndhHealthModel
+from tests.conftest import assert_no_event_within
 from tests.harness import PasdTangoTestHarness, PasdTangoTestHarnessContext
 from tests.integration.conftest import smartbox_ids_per_port
-
-from ..conftest import Helpers
 
 gc.disable()  # Bug in garbage collection causes tests to hang.
 
@@ -231,13 +230,15 @@ class TestfndhPasdBusIntegration:
         pasd_bus_device.adminMode = AdminMode.ONLINE  # type: ignore[assignment]
 
         # TODO: Weird behaviour, this started failing with WOM-276 changes
-        Helpers.print_change_event_queue(change_event_callbacks, "pasd_bus_state")
         # change_event_callbacks.assert_change_event(
         #     "pasd_bus_state", tango.DevState.UNKNOWN
         # )
         # change_event_callbacks.assert_change_event(
         #     "pasd_bus_state", tango.DevState.ON
         # )
+        change_event_callbacks["pasdBushealthState"].assert_change_event(
+            HealthState.OK, lookahead=20, consume_nonmatches=True
+        )
         _wait_for_state(pasd_bus_device, tango.DevState.ON)
         assert pasd_bus_device.healthState == HealthState.OK
 
@@ -262,7 +263,7 @@ class TestfndhPasdBusIntegration:
 
         change_event_callbacks["fndh_state"].assert_change_event(tango.DevState.UNKNOWN)
         change_event_callbacks["fndh_state"].assert_change_event(tango.DevState.ON)
-        change_event_callbacks["fndh_state"].assert_not_called()
+        assert_no_event_within(change_event_callbacks["fndh_state"])
 
         assert (
             fndh_device.ModbusRegisterMapRevisionNumber
@@ -500,7 +501,6 @@ class TestfndhPasdBusIntegration:
 
         pasd_bus_device.adminMode = AdminMode.ONLINE  # type: ignore[assignment]
 
-        Helpers.print_change_event_queue(change_event_callbacks, "pasd_bus_state")
         # change_event_callbacks.assert_change_event(
         #     "pasd_bus_state", tango.DevState.UNKNOWN
         # )
@@ -560,7 +560,7 @@ class TestfndhPasdBusIntegration:
 
         change_event_callbacks["fndh_state"].assert_change_event(tango.DevState.UNKNOWN)
         change_event_callbacks["fndh_state"].assert_change_event(tango.DevState.ON)
-        change_event_callbacks["fndh_state"].assert_not_called()
+        assert_no_event_within(change_event_callbacks["fndh_state"])
 
         # When we write an attribute, check the simulator gets updated
         fndh_device.subscribe_event(
@@ -610,8 +610,9 @@ class TestfndhPasdBusIntegration:
         assert code == ResultCode.FAILED
         assert "Thresholds do not match:" in message[0]
         assert "outsidetemperaturethresholds" in message[0]
-
-        time.sleep(2)
+        change_event_callbacks["fndh_state"].assert_change_event(
+            tango.DevState.FAULT, lookahead=5, consume_nonmatches=True
+        )
 
         # change_event_callbacks.assert_change_event(
         #     "fndhhealthState",
@@ -639,8 +640,9 @@ class TestfndhPasdBusIntegration:
 
         assert message == ["UpdateThresholdCache completed"]
         assert code == ResultCode.OK
-
-        time.sleep(0.5)
+        change_event_callbacks["fndh_state"].assert_change_event(
+            tango.DevState.ON, lookahead=5, consume_nonmatches=True
+        )
 
         # change_event_callbacks.assert_change_event(
         #     "fndhhealthState", HealthState.OK, lookahead=10
@@ -718,7 +720,6 @@ class TestfndhPasdBusIntegration:
         pasd_bus_device.adminMode = AdminMode.ONLINE  # type: ignore[assignment]
 
         # TODO: Weird behaviour, this started failing with WOM-276 changes
-        Helpers.print_change_event_queue(change_event_callbacks, "pasd_bus_state")
         # change_event_callbacks.assert_change_event(
         #     "pasd_bus_state", tango.DevState.UNKNOWN
         # )
@@ -823,12 +824,11 @@ class TestfndhPasdBusIntegration:
                 FndhStatusMap.RECOVERY.name, lookahead=20, consume_nonmatches=True
             )
             # Health should still be FAILED until the FNDH is initialized
-            change_event_callbacks["fndhhealthState"].assert_not_called()
+            assert_no_event_within(change_event_callbacks["fndhhealthState"])
             assert pasd_bus_device.InitializeFndh()[0] == ResultCode.OK
 
             # Large lookahead needed because the FNDH is polled many times during
-            # the wait for the above assert_not_called, creating a pile up of
-            # events in the queue
+            # the wait above, creating a pile up of events in the queue
             change_event_callbacks["pasdStatus"].assert_change_event(
                 FndhStatusMap.WARNING.name, lookahead=50, consume_nonmatches=True
             )
@@ -923,11 +923,10 @@ class TestfndhPasdBusIntegration:
                 FndhStatusMap.RECOVERY.name, lookahead=20, consume_nonmatches=True
             )
             # Health should still be FAILED until the FNDH is initialized
-            change_event_callbacks["fndhhealthState"].assert_not_called()
+            assert_no_event_within(change_event_callbacks["fndhhealthState"])
             assert pasd_bus_device.InitializeFndh()[0] == ResultCode.OK
             # Large lookahead needed because the FNDH is polled many times during
-            # the wait for the above assert_not_called, creating a pile up of
-            # events in the queue
+            # the wait above, creating a pile up of events in the queue
             change_event_callbacks["pasdStatus"].assert_change_event(
                 FndhStatusMap.WARNING.name, lookahead=50, consume_nonmatches=True
             )
@@ -966,7 +965,7 @@ class TestfndhPasdBusIntegration:
         healthy_fndh.adminMode = AdminMode.ONLINE
         change_event_callbacks["fndhhealthState"].assert_change_event(HealthState.OK)
 
-        change_event_callbacks["fndhhealthState"].assert_not_called()
+        assert_no_event_within(change_event_callbacks["fndhhealthState"])
 
     def test_faulty_smartbox_configured_ports_degraded(
         self: TestfndhPasdBusIntegration,

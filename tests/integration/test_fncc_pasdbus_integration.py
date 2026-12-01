@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import gc
-import time
 
 import pytest
 import tango
@@ -23,7 +22,7 @@ from ska_low_pasd_driver.pasd_bus_conversions import (
 from ska_tango_testing.mock.placeholders import Anything, OneOf
 from ska_tango_testing.mock.tango import MockTangoEventCallbackGroup
 
-from ..conftest import Helpers
+from tests.conftest import assert_no_event_within
 
 gc.disable()  # TODO: why is this needed?
 
@@ -143,7 +142,6 @@ class TestfnccPasdBusIntegration:
         pasd_bus_device.adminMode = AdminMode.ONLINE  # type: ignore[assignment]
 
         # TODO: Weird behaviour, this started failing with WOM-276 changes
-        Helpers.print_change_event_queue(change_event_callbacks, "pasd_bus_state")
         # change_event_callbacks.assert_change_event(
         #     "pasd_bus_state", tango.DevState.UNKNOWN
         # )
@@ -154,7 +152,9 @@ class TestfnccPasdBusIntegration:
             tango.DevState.ON, 2, True
         )
 
-        change_event_callbacks.assert_change_event("pasdBushealthState", HealthState.OK)
+        change_event_callbacks.assert_change_event(
+            "pasdBushealthState", HealthState.OK, lookahead=5, consume_nonmatches=True
+        )
         assert pasd_bus_device.healthState == HealthState.OK
 
         # This is a bit of a cheat.
@@ -181,7 +181,7 @@ class TestfnccPasdBusIntegration:
 
         change_event_callbacks["fncc_state"].assert_change_event(tango.DevState.UNKNOWN)
         change_event_callbacks["fncc_state"].assert_change_event(tango.DevState.ON)
-        change_event_callbacks["fncc_state"].assert_not_called()
+        assert_no_event_within(change_event_callbacks["fncc_state"])
 
         assert (
             fncc_device.ModbusRegisterMapRevisionNumber
@@ -335,9 +335,9 @@ class TestfnccPasdBusIntegration:
         assert (
             fncc_device.healthReport == "pasdstatus is in ATTR_WARNING with value RESET"
         )
-        time.sleep(3)  # Allow a few polls to occur.
         # The fault was reset once, however many polls reported it.
-        change_event_callbacks["resetCount"].assert_not_called()
+        # The window covers at least one more FNCC poll.
+        assert_no_event_within(change_event_callbacks["resetCount"])
         assert fncc_device.resetCount == 1
 
     def test_health_after_init(

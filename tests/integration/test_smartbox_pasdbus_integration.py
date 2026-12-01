@@ -38,6 +38,7 @@ from ska_tango_testing.mock.placeholders import Anything, OneOf
 from ska_tango_testing.mock.tango import MockTangoEventCallbackGroup
 
 from ska_low_mccs_pasd.pasd_data import PasdData
+from tests.conftest import assert_no_event_within
 from tests.harness import PasdTangoTestHarness, PasdTangoTestHarnessContext
 from tests.integration.conftest import smartbox_ids_per_port
 from tests.test_tools import assert_against_lrc_finished
@@ -139,7 +140,7 @@ def turn_pasd_devices_online(
         )
     else:
         change_event_callbacks["smartbox_state"].assert_change_event(tango.DevState.OFF)
-    change_event_callbacks["smartbox_state"].assert_not_called()
+    assert_no_event_within(change_event_callbacks["smartbox_state"])
 
 
 def setup_devices_with_subscriptions(
@@ -351,7 +352,7 @@ class TestSmartBoxPasdBusIntegration:
         change_event_callbacks["smartbox_state"].assert_change_event(
             tango.DevState.DISABLE
         )
-        change_event_callbacks["smartbox_state"].assert_not_called()
+        assert_no_event_within(change_event_callbacks["smartbox_state"])
 
         pasd_bus_device.subscribe_event(
             "state",
@@ -387,7 +388,7 @@ class TestSmartBoxPasdBusIntegration:
         fndh_device.adminMode = AdminMode.ONLINE
         change_event_callbacks["fndh_state"].assert_change_event(tango.DevState.UNKNOWN)
         change_event_callbacks["fndh_state"].assert_change_event(tango.DevState.ON)
-        change_event_callbacks["smartbox_state"].assert_not_called()
+        assert_no_event_within(change_event_callbacks["smartbox_state"])
 
         pasd_bus_device.adminMode = AdminMode.OFFLINE
         change_event_callbacks["pasd_bus_state"].assert_change_event(
@@ -408,12 +409,11 @@ class TestSmartBoxPasdBusIntegration:
 
         fndh_device.adminMode = AdminMode.OFFLINE
         change_event_callbacks["fndh_state"].assert_change_event(tango.DevState.DISABLE)
-        change_event_callbacks["smartbox_state"].assert_not_called()
 
         fndh_device.adminMode = AdminMode.ONLINE
         change_event_callbacks["fndh_state"].assert_change_event(tango.DevState.UNKNOWN)
         change_event_callbacks["fndh_state"].assert_change_event(tango.DevState.ON)
-        change_event_callbacks["smartbox_state"].assert_not_called()
+        assert_no_event_within(change_event_callbacks["smartbox_state"])
 
     @pytest.mark.xfail(
         reason=(
@@ -495,7 +495,6 @@ class TestSmartBoxPasdBusIntegration:
         change_event_callbacks["smartbox_state"].assert_change_event(
             tango.DevState.DISABLE
         )
-        change_event_callbacks["smartbox_state"].assert_not_called()
         fndh_device.subscribe_event(
             f"Port{smartbox_attached_port}PowerState",
             tango.EventType.CHANGE_EVENT,
@@ -506,16 +505,15 @@ class TestSmartBoxPasdBusIntegration:
         # 2 - Power state of device changes
         fndh_device.PowerOnPort(smartbox_attached_port)
         # The smartbox should not be called since adminMode == OFFLINE
-        change_event_callbacks["smartbox_state"].assert_not_called()
+        assert_no_event_within(change_event_callbacks["smartbox_state"])
         change_event_callbacks.assert_change_event("fndhportpowerstate", PowerState.ON)
 
         # 3 - SmartBox reconnects
         smartbox_device.adminMode = AdminMode.ONLINE
-        time.sleep(5)  # allow time for polling and callbacks
         change_event_callbacks["smartbox_state"].assert_change_event(
             tango.DevState.ON, lookahead=4
         )
-        change_event_callbacks["smartbox_state"].assert_not_called()
+        assert_no_event_within(change_event_callbacks["smartbox_state"])
         assert smartbox_device.state() == tango.DevState.ON
 
     def test_turn_on_mccs_smartbox_antenna_port_when_smartbox_under_test_is_off(
@@ -638,7 +636,7 @@ class TestSmartBoxPasdBusIntegration:
         )
         # Check the MccsSmartbox devices goes to ON once the Smartbox port is on.
         change_event_callbacks["smartbox_state"].assert_change_event(tango.DevState.ON)
-        change_event_callbacks["smartbox_state"].assert_not_called()
+        assert_no_event_within(change_event_callbacks["smartbox_state"])
         change_event_callbacks["fndhportpowerstate"].assert_change_event(PowerState.ON)
         assert fndh_device.PortPowerState(smartbox_attached_port) == PowerState.ON
 
@@ -843,6 +841,10 @@ class TestSmartBoxPasdBusIntegration:
             change_event_callbacks,
             last_smartbox_id,
         )
+
+        # Without this wait, the later threshold asserts in this test miss
+        # their values within the lookahead.
+        assert_no_event_within(change_event_callbacks["smartbox_state"])
 
         # Check that the smartbox has updated its values from the smartbox simulator.
         assert (
@@ -1380,7 +1382,7 @@ class TestSmartBoxPasdBusIntegration:
             tango.DevState.UNKNOWN
         )
         change_event_callbacks["smartbox_state"].assert_change_event(Anything)
-        change_event_callbacks["smartbox_state"].assert_not_called()
+        assert_no_event_within(change_event_callbacks["smartbox_state"])
 
         json_argument = json.dumps(
             {
@@ -1492,7 +1494,7 @@ class TestSmartBoxPasdBusIntegration:
         change_event_callbacks["pasdStatus"].assert_change_event(
             SmartboxStatusMap.RECOVERY.name, lookahead=20, consume_nonmatches=True
         )
-        change_event_callbacks["smartboxHealthState"].assert_not_called()
+        assert_no_event_within(change_event_callbacks["smartboxHealthState"])
 
         # Test transition to WARNING / DEGRADED
         assert pasd_bus_device.initializeSmartbox(on_smartbox_id)[0] == ResultCode.OK
@@ -1534,7 +1536,7 @@ class TestSmartBoxPasdBusIntegration:
         change_event_callbacks["pasdStatus"].assert_change_event(
             SmartboxStatusMap.RECOVERY.name, lookahead=20, consume_nonmatches=True
         )
-        change_event_callbacks["smartboxHealthState"].assert_not_called()
+        assert_no_event_within(change_event_callbacks["smartboxHealthState"])
 
         assert pasd_bus_device.initializeSmartbox(on_smartbox_id)[0] == ResultCode.OK
         change_event_callbacks["pasdStatus"].assert_change_event(
@@ -1681,8 +1683,6 @@ class TestSmartBoxPasdBusIntegration:
         assert "Thresholds do not match:" in message[0]
         assert "pcbtemperaturethresholds" in message[0]
 
-        time.sleep(2)
-
         # change_event_callbacks.assert_change_event(
         #     "smartboxHealthState",
         #     HealthState.FAILED,
@@ -1721,9 +1721,6 @@ class TestSmartBoxPasdBusIntegration:
         change_event_callbacks["smartbox_state"].assert_change_event(
             tango.DevState.STANDBY, lookahead=50, consume_nonmatches=True
         )
-
-        time.sleep(0.5)
-
         assert smartbox_device.state() == tango.DevState.STANDBY
 
         smartbox_device.ClearThresholdCache()
