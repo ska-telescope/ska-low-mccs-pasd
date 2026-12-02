@@ -7,6 +7,7 @@
 # See LICENSE for more info.
 # pylint: disable=too-many-lines
 """This module implements the component management for smartbox."""
+
 from __future__ import annotations
 
 import json
@@ -343,7 +344,6 @@ class SmartBoxComponentManager(TaskExecutorComponentManager):
             self._port_mask[idx - 1] = False
         for name in masked_antennas or []:
             if name in self._port_to_antenna_map.inverse:
-                # pylint: disable-next=unsubscriptable-object
                 self._port_mask[self._port_to_antenna_map.inverse[name] - 1] = True
         self._attribute_change_callback = attribute_change_callback
         self.fndh_ports_change = threading.Event()
@@ -450,6 +450,7 @@ class SmartBoxComponentManager(TaskExecutorComponentManager):
         self.smartbox_ports_change.set()
         self._evaluate_power()
 
+    # pylint: disable=too-many-branches
     def _evaluate_power(self: SmartBoxComponentManager) -> None:
         """
         Evaluate the power state of the smartbox device.
@@ -1089,7 +1090,6 @@ class SmartBoxComponentManager(TaskExecutorComponentManager):
         """
         for antenna_name, masked in antenna_mask.items():
             if antenna_name in self._port_to_antenna_map.inverse:
-                # pylint: disable-next=unsubscriptable-object
                 port_idx = self._port_to_antenna_map.inverse[antenna_name] - 1
                 self._port_mask[port_idx] = masked
         self._evaluate_power()

@@ -6,6 +6,7 @@
 # Distributed under the terms of the BSD 3-clause new license.
 # See LICENSE for more info.
 """This module contains a simple tests of the MCCS PaSD bus Tango device."""
+
 from __future__ import annotations
 
 import gc

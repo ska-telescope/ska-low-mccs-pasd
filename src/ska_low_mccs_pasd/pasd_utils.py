@@ -7,7 +7,6 @@
 # See LICENSE for more info.
 """Module provides common code for all PaSD devices."""
 
-
 from __future__ import annotations
 
 import logging

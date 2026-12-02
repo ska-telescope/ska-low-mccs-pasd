@@ -17,6 +17,7 @@ device's real ``_attribute_changed_callback`` with such a sequence of reports.
 They do not need a Tango device server: the device is stood in for by an object
 that has the real MccsFNCC methods but mocks the Tango machinery around them.
 """
+
 from __future__ import annotations
 
 import inspect

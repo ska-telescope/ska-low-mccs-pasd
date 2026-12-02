@@ -230,6 +230,9 @@ def test_communication(  # pylint: disable=too-many-statements
 
     change_event_callbacks["state"].assert_change_event(tango.DevState.UNKNOWN)
     change_event_callbacks["state"].assert_change_event(tango.DevState.ON)
+    # The HealthRecorder subscribes from its own thread. If it subscribes between
+    # adminMode ONLINE and communication ESTABLISHED, it reads INVALID quality and
+    # publishes UNKNOWN before OK.
     change_event_callbacks["healthState"].assert_change_event(
         HealthState.OK, lookahead=2, consume_nonmatches=True
     )

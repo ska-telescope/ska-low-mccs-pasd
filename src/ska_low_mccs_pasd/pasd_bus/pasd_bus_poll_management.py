@@ -100,8 +100,7 @@ class DeviceRequestProvider:
     and it decides what, if any, communication with it should occur in the next poll.
     """
 
-    # pylint: disable=too-many-arguments,too-many-instance-attributes
-    # pylint: disable=too-many-positional-arguments
+    # pylint: disable=too-many-instance-attributes
     def __init__(
         self,
         number_of_ports: int,

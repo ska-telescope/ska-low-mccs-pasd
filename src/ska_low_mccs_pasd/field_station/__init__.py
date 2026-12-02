@@ -7,7 +7,6 @@
 # See LICENSE for more info.
 """This subpackage implements FieldStatino functionality for MCCS."""
 
-
 __all__ = [
     "MccsFieldStation",
     "FieldStationComponentManager",

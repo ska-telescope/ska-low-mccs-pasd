@@ -465,10 +465,8 @@ class MccsFNCC(MccsBaseDevice[FnccComponentManager]):
             self.push_archive_event(attr_name, attr_value, timestamp, attr_quality)
 
         except AssertionError:
-            self.logger.debug(
-                f"""The attribute {attr_name} pushed from MccsPasdBus
-                device does not exist in MccsFNCC"""
-            )
+            self.logger.debug(f"""The attribute {attr_name} pushed from MccsPasdBus
+                device does not exist in MccsFNCC""")
 
 
 def main(*args: str, **kwargs: str) -> int:  # pragma: no cover

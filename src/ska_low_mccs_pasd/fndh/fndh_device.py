@@ -915,9 +915,9 @@ class MccsFNDH(MccsBaseDevice[FndhComponentManager]):
                 self._fndh_attributes[attr_name.lower()].value = power_states[port]
                 # Set Quality to VALID as the UNKNOWN value already captures a
                 # faulty communication status
-                self._fndh_attributes[
-                    attr_name.lower()
-                ].quality = tango.AttrQuality.ATTR_VALID
+                self._fndh_attributes[attr_name.lower()].quality = (
+                    tango.AttrQuality.ATTR_VALID
+                )
                 self._fndh_attributes[attr_name.lower()].timestamp = timestamp
                 self.push_change_event(
                     attr_name,
@@ -1166,10 +1166,8 @@ class MccsFNDH(MccsBaseDevice[FndhComponentManager]):
             if attr_name in ("portspowersensed", "portspowercontrol"):
                 self._evaluate_faulty_ports()
         except AssertionError:
-            self.logger.error(
-                f"""The attribute {attr_name} pushed from MccsPasdBus
-                device does not exist in MccsFNDH"""
-            )
+            self.logger.error(f"""The attribute {attr_name} pushed from MccsPasdBus
+                device does not exist in MccsFNDH""")
 
     def _evaluate_faulty_ports(self: MccsFNDH) -> None:
         port_power_control = self._fndh_attributes.get("portspowercontrol")

@@ -6,6 +6,7 @@
 # Distributed under the terms of the BSD 3-clause new license.
 # See LICENSE for more info.
 """This module defines a pytest harness for testing the MCCS Fndh."""
+
 import unittest.mock
 
 import pytest
