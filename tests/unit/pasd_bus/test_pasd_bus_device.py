@@ -224,7 +224,7 @@ def test_communication(  # pylint: disable=too-many-statements
         tango.EventType.CHANGE_EVENT,
         change_event_callbacks[f"smartbox{smartbox_id}AlarmFlags"],
     )
-    change_event_callbacks.assert_change_event(f"smartbox{smartbox_id}AlarmFlags", None)
+    change_event_callbacks[f"smartbox{smartbox_id}AlarmFlags"].assert_change_event(None)
 
     pasd_bus_device.adminMode = AdminMode.ONLINE  # type: ignore[assignment]
 
@@ -234,12 +234,12 @@ def test_communication(  # pylint: disable=too-many-statements
     # adminMode ONLINE and communication ESTABLISHED, it reads INVALID quality and
     # publishes UNKNOWN before OK.
     change_event_callbacks["healthState"].assert_change_event(
-        HealthState.OK, lookahead=5, consume_nonmatches=True
+        HealthState.OK, lookahead=2, consume_nonmatches=True
     )
     assert pasd_bus_device.healthState == HealthState.OK
 
-    change_event_callbacks.assert_against_call(
-        f"smartbox{smartbox_id}AlarmFlags", lookahead=5
+    change_event_callbacks[f"smartbox{smartbox_id}AlarmFlags"].assert_change_event(
+        Anything
     )
 
     assert (
