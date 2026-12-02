@@ -1,5 +1,9 @@
 # Version History
 
+## Unreleased
+
+* [THORN-819] Deflake `tests/unit/pasd_bus/test_pasd_bus_device.py::test_communication`.
+
 ## 9.0.4
 
 * [THORN-812] Update PyTango to 10.3.2.
