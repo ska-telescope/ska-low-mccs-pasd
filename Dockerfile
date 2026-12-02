@@ -1,5 +1,5 @@
 # Build stage. Both stages use the same python3.10, so the venv works in the runtime stage.
-FROM artefact.skao.int/ska-python:1.1.5 AS build
+FROM artefact.skao.int/ska-python:1.1.6 AS build
 
 ENV UV_PYTHON_DOWNLOADS=never
 
