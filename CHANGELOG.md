@@ -1,5 +1,9 @@
 # Version History
 
+## Unreleased
+
+* [THORN-357] `sonar-scan` now runs automatically on `main` only (manual elsewhere). Update the SonarQube config.
+
 ## 9.0.4
 
 * [THORN-812] Update PyTango to 10.3.2.
