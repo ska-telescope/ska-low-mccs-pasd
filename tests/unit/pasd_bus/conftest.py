@@ -7,7 +7,6 @@
 # See LICENSE for more info.
 """This module defines a pytest harness for testing the MCCS PaSD bus module."""
 
-
 from __future__ import annotations
 
 import functools

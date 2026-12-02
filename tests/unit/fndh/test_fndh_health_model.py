@@ -7,6 +7,7 @@
 # Distributed under the terms of the BSD 3-clause new license.
 # See LICENSE for more info.
 """This module contains the tests for MccsFndh healthModel."""
+
 from __future__ import annotations
 
 import logging
@@ -352,7 +353,6 @@ class TestFNDHHealthModel:
         )
         assert health_model.health_rule_active is False
 
-    # pylint: disable=too-many-positional-arguments
     @pytest.mark.parametrize(
         ("init_data", "expected_state_init", "end_data", "expected_state_end"),
         [

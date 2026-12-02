@@ -6,6 +6,7 @@
 # Distributed under the terms of the BSD 3-clause new license.
 # See LICENSE for more info.
 """Module provides utilities to read and validate PaSD controllers configuration."""
+
 from importlib.resources import files
 from pprint import pprint
 from typing import Final, TypedDict

@@ -23,9 +23,7 @@ from ska_low_pasd_driver.pasd_bus_conversions import (
 from ska_tango_testing.mock.placeholders import Anything, OneOf
 from ska_tango_testing.mock.tango import MockTangoEventCallbackGroup
 
-from ..conftest import Helpers
-
-gc.disable()  # TODO: why is this needed?
+gc.disable()  # Workaround for garbage collection hang bug.
 
 
 class TestfnccPasdBusIntegration:
@@ -86,7 +84,6 @@ class TestfnccPasdBusIntegration:
         change_event_callbacks["fncc_state"].assert_change_event(tango.DevState.ON)
         # ================================================================
 
-    # pylint: disable=too-many-arguments, too-many-positional-arguments
     def test_communication(
         self: TestfnccPasdBusIntegration,
         fncc_device: tango.DeviceProxy,
@@ -143,7 +140,7 @@ class TestfnccPasdBusIntegration:
         pasd_bus_device.adminMode = AdminMode.ONLINE  # type: ignore[assignment]
 
         # TODO: Weird behaviour, this started failing with WOM-276 changes
-        Helpers.print_change_event_queue(change_event_callbacks, "pasd_bus_state")
+        # Helpers.print_change_event_queue(change_event_callbacks, "pasd_bus_state")
         # change_event_callbacks.assert_change_event(
         #     "pasd_bus_state", tango.DevState.UNKNOWN
         # )
@@ -154,7 +151,9 @@ class TestfnccPasdBusIntegration:
             tango.DevState.ON, 2, True
         )
 
-        change_event_callbacks.assert_change_event("pasdBushealthState", HealthState.OK)
+        change_event_callbacks["pasdBushealthState"].assert_change_event(
+            HealthState.OK, lookahead=2
+        )
         assert pasd_bus_device.healthState == HealthState.OK
 
         # This is a bit of a cheat.

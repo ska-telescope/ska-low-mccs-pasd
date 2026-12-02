@@ -389,7 +389,6 @@ class MccsPasdBus(MccsBaseDevice[PasdBusComponentManager]):
                 )
                 break
 
-    # pylint: disable=too-many-arguments,too-many-positional-arguments
     def _setup_pasd_attribute(
         self: MccsPasdBus,
         attribute_name: str,
@@ -656,9 +655,9 @@ class MccsPasdBus(MccsBaseDevice[PasdBusComponentManager]):
                 != AttrQuality.ATTR_INVALID
             ):
                 self._pasd_state[tango_attribute_name].timestamp = timestamp
-                self._pasd_state[
-                    tango_attribute_name
-                ].quality = AttrQuality.ATTR_INVALID
+                self._pasd_state[tango_attribute_name].quality = (
+                    AttrQuality.ATTR_INVALID
+                )
                 attributes_marked_invalid.append(tango_attribute_name)
                 self.shared_bus.emit(
                     tango_attribute_name,

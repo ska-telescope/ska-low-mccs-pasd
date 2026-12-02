@@ -3,10 +3,14 @@
 ## Unreleased
 
 * [THORN-357] `sonar-scan` now runs automatically on `main` only (manual elsewhere). Update the SonarQube config.
+* [THORN-819] Deflake `tests/unit/pasd_bus/test_pasd_bus_device.py::test_communication` and `tests/integration/test_fncc_pasdbus_integration.py::TestfnccPasdBusIntegration::test_communication`.
 
 ## 9.0.4
 
 * [THORN-812] Update PyTango to 10.3.2.
+* [THORN-824] Build a slim runtime image on ska-python 1.1.5.
+* [THORN-824] Remove fastapi, uvicorn, google-auth and pre-commit, which PaSD does not use.
+* [THORN-824] Update black to 26.10.1, pylint to 4.1.4 and pytest to 9.1.1 to fix advisories.
 
 ## 9.0.3
 
