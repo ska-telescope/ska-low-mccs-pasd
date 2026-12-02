@@ -6,6 +6,7 @@
 # Distributed under the terms of the BSD 3-clause new license.
 # See LICENSE for more info.
 """This module implements the component management for FieldStation."""
+
 from __future__ import annotations
 
 import functools
@@ -61,7 +62,6 @@ class _SmartboxProxy(DeviceComponentManager):
         }
 
 
-# pylint: disable=too-many-arguments, too-many-positional-arguments
 class _FndhProxy(DeviceComponentManager):
     """A proxy to a MccsFndh device, for a station to use."""
 

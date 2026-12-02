@@ -296,7 +296,6 @@ class TestFieldStationIntegration:
             scaled_outside_temperature, lookahead=2
         )
 
-    # pylint: disable=too-many-arguments, too-many-positional-arguments
     def test_set_antenna_masking(
         self: TestFieldStationIntegration,
         field_station_device: tango.DeviceProxy,

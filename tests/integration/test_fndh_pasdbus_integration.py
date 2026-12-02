@@ -173,7 +173,6 @@ class TestfndhPasdBusIntegration:
         change_event_callbacks["fndh_state"].assert_change_event(tango.DevState.ON)
         # ================================================================
 
-    # pylint: disable=too-many-arguments, too-many-positional-arguments
     def test_communication(
         self: TestfndhPasdBusIntegration,
         fndh_device: tango.DeviceProxy,
@@ -441,7 +440,6 @@ class TestfndhPasdBusIntegration:
                     getattr(fndh_device, f"Port{port}PowerState") == PowerState.UNKNOWN
                 )
 
-    # pylint: disable=too-many-arguments, too-many-positional-arguments,
     # pylint: disable=too-many-statements,
     def test_thresholds(
         self: TestfndhPasdBusIntegration,

@@ -7,7 +7,6 @@
 # See LICENSE for more info.
 """This subpackage implements PaSD bus functionality for MCCS."""
 
-
 __all__ = [
     "PasdBusComponentManager",
     "MccsPasdBus",

@@ -7,6 +7,7 @@
 # Distributed under the terms of the BSD 3-clause new license.
 # See LICENSE for more info.
 """This module contains the tests for smartbox."""
+
 from __future__ import annotations
 
 from logging import Logger
@@ -285,7 +286,6 @@ class TestSmartboxHealthModel:
         assert final_health == expected_final_health
         assert expected_final_report in final_report
 
-    # pylint: disable=too-many-positional-arguments
     @pytest.mark.parametrize(
         ("init_data", "expected_state_init", "end_data", "expected_state_end"),
         [
