@@ -37,9 +37,29 @@ include:
     - gitlab-ci/python.yml
     - gitlab-ci/docs-build.yml
 
+python-test:
+  artifacts:
+    paths:
+      - build/reports
+    reports:
+      junit: build/reports/unit-tests.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: build/reports/code-coverage.xml
+    when: always
+
 sonar-scan:
+  needs: ["python-test"]   # wait for coverage report
   script:
     - sonar-scanner -Dsonar.host.url="${SONAR_HOST_URL}" || echo "allowed to fail"
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      exists:
+        - sonar-project.properties
+    - exists:
+        - sonar-project.properties
+      when: manual
+      allow_failure: true
 
 deploy-staging:
   when: manual

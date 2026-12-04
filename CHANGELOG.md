@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* [THORN-357] `sonar-scan` now runs automatically on `main` only (manual elsewhere). Update the SonarQube config.
 * [THORN-819] Deflake `tests/unit/pasd_bus/test_pasd_bus_device.py::test_communication` and `tests/integration/test_fncc_pasdbus_integration.py::TestfnccPasdBusIntegration::test_communication`.
 
 ## 9.0.4
