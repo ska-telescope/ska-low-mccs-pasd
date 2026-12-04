@@ -804,7 +804,11 @@ def test_transient_port_mismatch_is_not_reported_as_stuck(
         tango.EventType.CHANGE_EVENT,
         change_event_callbacks["attribute"],
     )
-    change_event_callbacks["attribute"].assert_change_event(0)
+    # The device starts with a stale all-ON sensed value, so the first
+    # value read can still be the old count; the baseline `0` follows.
+    change_event_callbacks["attribute"].assert_change_event(
+        0, lookahead=5, consume_nonmatches=True
+    )
 
     # Port 1 has a smartbox. Its sensed power arrives first ...
     push_port_attribute("portspowersensed", [1])
