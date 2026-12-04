@@ -3,6 +3,7 @@
 ## Unreleased
 
 * [THORN-819] Deflake `tests/functional/test_field_station_mapping.py::test_we_can_turn_on_any_antenna_given_a_station`. Root cause was a port being falsely flagged as "stuck on" when portsSensed and portsControlled disagreed in the period between the respective events. A debounce was added such that these must disagree for a short period of time before the port is considered "stuck".
+* [THORN-357] `sonar-scan` now runs automatically on `main` only (manual elsewhere). Update the SonarQube config.
 * [THORN-819] Deflake `tests/unit/pasd_bus/test_pasd_bus_device.py::test_communication` and `tests/integration/test_fncc_pasdbus_integration.py::TestfnccPasdBusIntegration::test_communication`.
 
 ## 9.0.4
