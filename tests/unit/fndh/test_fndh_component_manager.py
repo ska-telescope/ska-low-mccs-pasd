@@ -16,7 +16,7 @@ from typing import Any, Iterator
 
 import pytest
 import tango
-from ska_control_model import CommunicationStatus, ResultCode, TaskStatus
+from ska_control_model import CommunicationStatus, PowerState, ResultCode, TaskStatus
 from ska_low_mccs_common.testing.mock import MockDeviceBuilder
 from ska_tango_testing.mock import MockCallableGroup
 
@@ -181,6 +181,39 @@ class TestFndhComponentManager:
         fndh_component_manager.stop_communicating()
         mock_callbacks["communication_state"].assert_call(CommunicationStatus.DISABLED)
         mock_callbacks["communication_state"].assert_not_called()
+
+    def test_power_state_not_pushed_until_communication_established(
+        self: TestFndhComponentManager,
+        fndh_component_manager: FndhComponentManager,
+        mock_callbacks: MockCallableGroup,
+    ) -> None:
+        """
+        Test that port power events do not drive the power state before comms.
+
+        The PaSD bus proxy subscribes to the port attributes before it
+        reports communication as ESTABLISHED, so port power events can
+        arrive while communication is NOT_ESTABLISHED. The resulting
+        power state must be remembered, but must not be pushed to the
+        device: a device told it is STANDBY will accept `On`, which
+        then raises because communication is not established.
+
+        :param fndh_component_manager: An FNDH component manager.
+        :param mock_callbacks: mock callables.
+        """
+        # pylint: disable=protected-access
+        fndh_component_manager._update_communication_state(
+            CommunicationStatus.NOT_ESTABLISHED
+        )
+        # NOT_ESTABLISHED resets the component's power state to UNKNOWN.
+        mock_callbacks["component_state"].assert_call(power=PowerState.UNKNOWN)
+
+        fndh_component_manager._fndh_port_powers = [
+            PowerState.OFF
+        ] * PasdData.NUMBER_OF_FNDH_PORTS
+        fndh_component_manager._evaluate_power()
+
+        assert fndh_component_manager._power_state == PowerState.STANDBY
+        mock_callbacks["component_state"].assert_not_called()
 
     def test_wait_for_fndh_ports_state_times_out(
         self: TestFndhComponentManager,

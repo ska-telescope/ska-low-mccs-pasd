@@ -22,6 +22,7 @@ import pytest
 import tango
 from ska_control_model import (
     AdminMode,
+    CommunicationStatus,
     HealthState,
     LoggingLevel,
     PowerState,
@@ -32,6 +33,7 @@ from ska_tango_testing.mock.placeholders import Anything
 from ska_tango_testing.mock.tango import MockTangoEventCallbackGroup
 
 from ska_low_mccs_pasd import MccsFNDH
+from ska_low_mccs_pasd.pasd_data import PasdData
 from tests.harness import PasdTangoTestHarness
 
 # TODO: Weird hang-at-garbage-collection bug
@@ -103,6 +105,9 @@ def patched_fndh_device_class_fixture(
             """
             mock_component_manager._component_state_changed_callback = (
                 self._component_state_changed_callback
+            )
+            mock_component_manager._communication_state_changed = (
+                self._communication_state_changed
             )
 
             return mock_component_manager
@@ -747,6 +752,104 @@ def test_pasd_status_health(
         change_event_callbacks["healthState"].assert_not_called()
     assert healthful_fndh_device.healthstate == health_state
     assert healthful_fndh_device.state() == dev_state
+
+
+def test_transient_port_mismatch_is_not_reported_as_stuck(
+    healthful_fndh_device: tango.DeviceProxy,
+    change_event_callbacks: MockTangoEventCallbackGroup,
+) -> None:
+    """
+    Test that a briefly mismatched sensed/control pair is not a stuck port.
+
+    The PaSD bus pushes `portspowersensed` and `portspowercontrol` as
+    two separate events, so the FNDH sees the sensed value change
+    before the control value when a port is turned on. For a moment
+    the port looks stuck ON. That must not be reported, otherwise the
+    FNDH goes into ALARM every time a port is turned on.
+
+    :param healthful_fndh_device: the device under test.
+    :param change_event_callbacks: a collection of change event callbacks.
+    """
+
+    def push_port_attribute(attr_name: str, powered_ports: list[int]) -> None:
+        healthful_fndh_device.CallAttributeCallback(
+            json.dumps(
+                {
+                    "attr_name": attr_name,
+                    "attr_value": [
+                        port in powered_ports
+                        for port in range(1, PasdData.NUMBER_OF_FNDH_PORTS + 1)
+                    ],
+                    "timestamp": datetime.now(timezone.utc).timestamp(),
+                }
+            )
+        )
+
+    # Bring the device ONLINE and ON; ALARM is only reachable from ON.
+    healthful_fndh_device.subscribe_event(
+        "state",
+        tango.EventType.CHANGE_EVENT,
+        change_event_callbacks["state"],
+    )
+    change_event_callbacks["state"].assert_change_event(tango.DevState.DISABLE)
+    healthful_fndh_device.adminMode = AdminMode.ONLINE
+    change_event_callbacks["state"].assert_change_event(tango.DevState.UNKNOWN)
+    change_event_callbacks["state"].assert_change_event(tango.DevState.ON)
+
+    # Baseline: every port off, sensed and control agree.
+    push_port_attribute("portspowercontrol", [])
+    push_port_attribute("portspowersensed", [])
+    healthful_fndh_device.subscribe_event(
+        "numberOfStuckOnSmartboxPorts",
+        tango.EventType.CHANGE_EVENT,
+        change_event_callbacks["attribute"],
+    )
+    change_event_callbacks["attribute"].assert_change_event(0)
+
+    # Port 1 has a smartbox. Its sensed power arrives first ...
+    push_port_attribute("portspowersensed", [1])
+    # ... and is not yet reported as a stuck port,
+    assert healthful_fndh_device.state() == tango.DevState.ON
+    assert healthful_fndh_device.numberOfStuckOnSmartboxPorts == 0
+    # ... because the control value arrives straight afterwards.
+    push_port_attribute("portspowercontrol", [1])
+
+    assert healthful_fndh_device.state() == tango.DevState.ON
+    assert healthful_fndh_device.numberOfStuckOnSmartboxPorts == 0
+    change_event_callbacks["attribute"].assert_not_called()
+    change_event_callbacks["state"].assert_not_called()
+
+
+def test_cached_power_state_applied_when_communication_established(
+    fndh_device: tango.DeviceProxy,
+    mock_component_manager: unittest.mock.Mock,
+    change_event_callbacks: MockTangoEventCallbackGroup,
+) -> None:
+    """
+    Test that the power state held while not communicating is applied later.
+
+    The component manager keeps the power state derived from port
+    events while communication is not established, without pushing it
+    to the device. The device must apply it when communication becomes
+    established.
+
+    :param fndh_device: the device under test.
+    :param mock_component_manager: the mock component manager of the device.
+    :param change_event_callbacks: a collection of change event callbacks.
+    """
+    fndh_device.subscribe_event(
+        "state",
+        tango.EventType.CHANGE_EVENT,
+        change_event_callbacks["state"],
+    )
+    change_event_callbacks["state"].assert_change_event(tango.DevState.DISABLE)
+    fndh_device.adminMode = AdminMode.ONLINE
+
+    mock_component_manager._power_state = PowerState.STANDBY
+    mock_component_manager._communication_state_changed(CommunicationStatus.ESTABLISHED)
+
+    change_event_callbacks["state"].assert_change_event(tango.DevState.STANDBY)
+    assert fndh_device.state() == tango.DevState.STANDBY
 
 
 def test_health_after_init(
