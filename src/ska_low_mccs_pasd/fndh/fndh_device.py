@@ -147,6 +147,7 @@ class MccsFNDH(MccsBaseDevice[FndhComponentManager]):
         self._nof_stuck_off_smartbox_ports: Optional[int] = None
         self._stuck_port_lock = threading.Lock()
         self._stuck_port_timer: Optional[threading.Timer] = None
+        self._stuck_port_pending: Optional[tuple[int, int]] = None
         self.power_state: PowerState | None = None
 
         self._db_connection: PasdDatabase
@@ -1214,8 +1215,9 @@ class MccsFNDH(MccsBaseDevice[FndhComponentManager]):
         The sensed and control port powers reach us as two separate
         events, so for a moment after a port changes they can disagree
         and a healthy port looks stuck. A change in the counts is
-        therefore only published once it has lasted for
-        `STUCK_PORT_DEBOUNCE_SECONDS`. The first value is published
+        therefore only published once the same counts have lasted for
+        `STUCK_PORT_DEBOUNCE_SECONDS`; if the counts change again while
+        waiting, the wait starts over. The first value is published
         immediately, since there is nothing yet to debounce against.
         """
         with self._stuck_port_lock:
@@ -1234,7 +1236,11 @@ class MccsFNDH(MccsBaseDevice[FndhComponentManager]):
             )
             if counts == published:
                 self._cancel_stuck_port_timer()
-            elif self._stuck_port_timer is None:
+            elif counts != self._stuck_port_pending:
+                # These counts have not been seen before: they get a
+                # full debounce period of their own.
+                self._cancel_stuck_port_timer()
+                self._stuck_port_pending = counts
                 self._stuck_port_timer = threading.Timer(
                     self.STUCK_PORT_DEBOUNCE_SECONDS,
                     self._publish_persistent_stuck_ports,
@@ -1243,20 +1249,34 @@ class MccsFNDH(MccsBaseDevice[FndhComponentManager]):
                 self._stuck_port_timer.start()
 
     def _publish_persistent_stuck_ports(self: MccsFNDH) -> None:
-        """Publish the stuck port counts if they still differ after debouncing."""
-        with self._stuck_port_lock:
-            self._stuck_port_timer = None
-            if self._stopping:
-                return
-            counts = self._count_stuck_smartbox_ports()
-            if counts is not None:
-                self._publish_stuck_port_counts(counts)
+        """
+        Publish the stuck port counts if they still differ after debouncing.
+
+        This runs on the debounce timer's own thread, which Tango does
+        not know about, so it is registered with Tango before any
+        events are pushed.
+        """
+        with tango.EnsureOmniThread():
+            with self._stuck_port_lock:
+                # If the counts changed while this thread was waiting for
+                # the lock, a newer timer has replaced this one, and the
+                # newer counts have not been debounced yet.
+                if self._stuck_port_timer is not threading.current_thread():
+                    return
+                self._stuck_port_timer = None
+                self._stuck_port_pending = None
+                if self._stopping:
+                    return
+                counts = self._count_stuck_smartbox_ports()
+                if counts is not None:
+                    self._publish_stuck_port_counts(counts)
 
     def _cancel_stuck_port_timer(self: MccsFNDH) -> None:
         """Cancel a pending debounce timer. The caller must hold the lock."""
         if self._stuck_port_timer is not None:
             self._stuck_port_timer.cancel()
             self._stuck_port_timer = None
+        self._stuck_port_pending = None
 
     def _publish_stuck_port_counts(self: MccsFNDH, counts: tuple[int, int]) -> None:
         """
