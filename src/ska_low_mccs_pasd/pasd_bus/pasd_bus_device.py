@@ -282,6 +282,14 @@ class MccsPasdBus(MccsBaseDevice[PasdBusComponentManager]):
             else:
                 self._setup_controller_attributes(controller)
 
+        # Not a register: derived from the FNDH's sensed and control port
+        # powers, which are read together in one poll.
+        self._setup_pasd_attribute(
+            "fndhPortsStuckState",
+            (str,),
+            max_dim_x=PasdData.NUMBER_OF_FNDH_PORTS,
+        )
+
         # Maintain a list of attributes which are normally only read once, on startup
         self._one_time_read_list = [
             attribute.tango_attribute_name

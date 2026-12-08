@@ -49,8 +49,7 @@ class TestFNDHHealthModel:
                 {"psu48vvoltage1": [100.0, 84.0, 43.0, 0.0]},
                 {
                     "ports_with_smartbox": [i + 1 for i in range(24)],
-                    "portspowercontrol": [True] * 28,
-                    "portspowersensed": [True] * 28,
+                    "portsstuckstate": ["OK"] * 28,
                     "psu48vvoltage1": 81.0,
                     "status": FndhStatusMap.UNINITIALISED.name,
                 },
@@ -63,8 +62,7 @@ class TestFNDHHealthModel:
                 {"psu48vvoltage1": [100.0, 84.0, 43.0, 0.0]},
                 {
                     "ports_with_smartbox": [i + 1 for i in range(24)],
-                    "portspowercontrol": [True] * 28,
-                    "portspowersensed": [True] * 28,
+                    "portsstuckstate": ["OK"] * 28,
                     "psu48vvoltage1": 81.0,
                     "status": FndhStatusMap.OK.name,
                 },
@@ -76,8 +74,7 @@ class TestFNDHHealthModel:
                 {"psu48vvoltage1": [100.0, 84.0, 43.0, 0.0]},
                 {
                     "ports_with_smartbox": [i + 1 for i in range(24)],
-                    "portspowercontrol": [True] * 28,
-                    "portspowersensed": [True] * 28,
+                    "portsstuckstate": ["OK"] * 28,
                     "psu48vvoltage1": 85.0,
                     "status": FndhStatusMap.WARNING.name,
                 },
@@ -92,8 +89,7 @@ class TestFNDHHealthModel:
                 {"psu48vvoltage1": [100.0, 84.0, 43.0, 0.0]},
                 {
                     "ports_with_smartbox": [i + 1 for i in range(24)],
-                    "portspowercontrol": [True] * 28,
-                    "portspowersensed": [True] * 28,
+                    "portsstuckstate": ["OK"] * 28,
                     "psu48vvoltage1": 105.0,
                     "status": FndhStatusMap.ALARM.name,
                 },
@@ -108,8 +104,7 @@ class TestFNDHHealthModel:
                 {"psu48vvoltage1": [100.0, 84.0, 43.0, 0.0]},
                 {
                     "ports_with_smartbox": [i + 1 for i in range(24)],
-                    "portspowercontrol": [True] * 28,
-                    "portspowersensed": [True] * 28,
+                    "portsstuckstate": ["OK"] * 28,
                     "psu48vvoltage1": 81.0,
                     "status": FndhStatusMap.ALARM.name,
                 },
@@ -121,8 +116,7 @@ class TestFNDHHealthModel:
                 {"psu48vvoltage1": [100.0, 84.0, 43.0, 0.0]},
                 {
                     "ports_with_smartbox": [i + 1 for i in range(24)],
-                    "portspowercontrol": [True] * 28,
-                    "portspowersensed": [True] * 28,
+                    "portsstuckstate": ["OK"] * 28,
                     "psu48vvoltage1": 81.0,
                     "status": FndhStatusMap.WARNING.name,
                 },
@@ -137,8 +131,7 @@ class TestFNDHHealthModel:
                 },
                 {
                     "ports_with_smartbox": [i + 1 for i in range(24)],
-                    "portspowercontrol": [True] * 28,
-                    "portspowersensed": [True] * 28,
+                    "portsstuckstate": ["OK"] * 28,
                     "status": FndhStatusMap.OK.name,
                 },
                 HealthState.OK,
@@ -152,8 +145,7 @@ class TestFNDHHealthModel:
                 },
                 {
                     "ports_with_smartbox": [i + 1 for i in range(22)] + [25, 28],
-                    "portspowercontrol": [False] * 27 + [True],
-                    "portspowersensed": [True] * 27 + [False],
+                    "portsstuckstate": ["STUCK_ON"] * 27 + ["STUCK_OFF"],
                     "status": FndhStatusMap.OK.name,
                 },
                 HealthState.FAILED,
@@ -242,8 +234,7 @@ class TestFNDHHealthModel:
                 },
                 {
                     "ports_with_smartbox": [i + 1 for i in range(24)],
-                    "portspowersensed": [True] * 28,
-                    "portspowercontrol": [False] + [True] * 27,
+                    "portsstuckstate": ["STUCK_ON"] + ["OK"] * 27,
                     "status": FndhStatusMap.OK.name,
                 },
                 HealthState.DEGRADED,
@@ -261,26 +252,11 @@ class TestFNDHHealthModel:
                 },
                 {
                     "ports_with_smartbox": [i + 1 for i in range(24)],
-                    "portspowercontrol": [i + 1 for i in range(24)],
                     "status": FndhStatusMap.OK.name,
                 },
                 HealthState.UNKNOWN,
                 "Unable to evaluate PDOC port faults in configured smartbox",
-                id="Health before portspowercontrol is known",
-            ),
-            pytest.param(
-                {
-                    "degraded_percent_uncontrolled_smartbox": 0,
-                    "failed_percent_uncontrolled_smartbox": 25,
-                },
-                {
-                    "ports_with_smartbox": [i + 1 for i in range(24)],
-                    "portspowercontrol": [False] + [True] * 27,
-                    "status": FndhStatusMap.OK.name,
-                },
-                HealthState.UNKNOWN,
-                "Unable to evaluate PDOC port faults in configured smartbox",
-                id="Health before ports_power_sensed is known",
+                id="Health before portsstuckstate is known",
             ),
             pytest.param(
                 {
@@ -289,8 +265,7 @@ class TestFNDHHealthModel:
                 },
                 {
                     "ports_with_smartbox": [],
-                    "portspowercontrol": [],
-                    "portspowersensed": [],
+                    "portsstuckstate": [],
                     "status": FndhStatusMap.OK.name,
                 },
                 HealthState.OK,
@@ -352,6 +327,69 @@ class TestFNDHHealthModel:
             "Health is OK.",
         )
         assert health_model.health_rule_active is False
+
+    @pytest.mark.parametrize(
+        ("stuck_state", "expected_report"),
+        [
+            pytest.param(
+                ["STUCK_ON"] + ["OK"] * 27,
+                "Percent of faulty smartbox-configured-ports is 4%, "
+                "this is above the configurable threshold of 0%. "
+                "Details: [('PDOC 1 stuck ON, fault within the PDOC, "
+                "cannot turn OFF PDOC port in response to a "
+                "POWERDOWN from the SMART Box'",
+                id="A smartbox port is stuck ON.",
+            ),
+            pytest.param(
+                ["STUCK_OFF"] + ["OK"] * 27,
+                "Percent of faulty smartbox-configured-ports is 4%, "
+                "this is above the configurable threshold of 0%. "
+                "Details: [('PDOC 1 stuck OFF, could be a fault within "
+                "the PDOC, damaged PDOC cable, or faulty SMART Box EP'",
+                id="A smartbox port is stuck OFF.",
+            ),
+        ],
+    )
+    def test_fndh_stuck_ports_health_from_ports_stuck_state(
+        self: TestFNDHHealthModel,
+        health_model: FndhHealthModel,
+        default_monitoring_point_thresholds: dict[str, list[float]],
+        healthy_monitoring_points: dict[str, Any],
+        stuck_state: list[str],
+        expected_report: str,
+    ) -> None:
+        """
+        Test stuck smartbox ports are taken from the PaSD bus's stuck state.
+
+        The sensed and control port powers are not given to the health
+        model at all, because comparing the two separately-delivered
+        values can show a mismatch that does not exist.
+
+        :param health_model: Health model fixture.
+        :param default_monitoring_point_thresholds: a fixture containing some default
+            monitoring point thresholds to use
+        :param healthy_monitoring_points: a fixture containing monitoring points in
+            the health range.
+        :param stuck_state: the stuck state of each FNDH port.
+        :param expected_report: part of the expected health report.
+        """
+        health_model.health_params = {
+            **default_monitoring_point_thresholds,
+            "degraded_percent_uncontrolled_smartbox": 0,
+            "failed_percent_uncontrolled_smartbox": 25,
+        }
+        health_model.update_state(status=FndhStatusMap.OK.name)
+        health_model.update_state(ports_with_smartbox=[i + 1 for i in range(24)])
+        health_model.update_state(
+            monitoring_points={
+                **healthy_monitoring_points,
+                "portsstuckstate": stuck_state,
+            }
+        )
+
+        health, report = health_model.evaluate_health()
+        assert health == HealthState.DEGRADED
+        assert expected_report in report
 
     @pytest.mark.parametrize(
         ("init_data", "expected_state_init", "end_data", "expected_state_end"),
@@ -492,8 +530,7 @@ class TestFNDHHealthModel:
                         "portforcings": np.array([False] * 12),
                         "portsdesiredpowerwhenonline": np.array([False] * 28),
                         "portsdesiredpowerwhenoffline": np.array([False] * 28),
-                        "portspowersensed": np.array([False] * 28),
-                        "portspowercontrol": np.array([False] * 28),
+                        "portsstuckstate": np.array(["OK"] * 28),
                     },
                     "status": FndhStatusMap.OK.name,
                 },

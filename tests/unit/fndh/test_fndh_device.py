@@ -53,6 +53,8 @@ def change_event_callbacks_fixture() -> MockTangoEventCallbackGroup:
         "healthState",
         "state",
         "attribute",
+        "numberOfStuckOnSmartboxPorts",
+        "numberOfStuckOffSmartboxPorts",
         timeout=2.0,
         assert_no_error=False,
     )
@@ -754,70 +756,76 @@ def test_pasd_status_health(
     assert healthful_fndh_device.state() == dev_state
 
 
-def test_transient_port_mismatch_is_not_reported_as_stuck(
+def test_stuck_smartbox_ports_follow_ports_stuck_state(
     healthful_fndh_device: tango.DeviceProxy,
+    mock_pasdbus: unittest.mock.Mock,
     change_event_callbacks: MockTangoEventCallbackGroup,
 ) -> None:
     """
-    Test that a briefly mismatched sensed/control pair is not a stuck port.
+    Test the stuck port counts follow the PaSD bus's stuck port state.
 
-    The PaSD bus pushes `portspowersensed` and `portspowercontrol` as
-    two separate events, so the FNDH sees the sensed value change
-    before the control value when a port is turned on. For a moment
-    the port looks stuck ON. That must not be reported, otherwise the
-    FNDH goes into ALARM every time a port is turned on.
+    The PaSD bus works out which ports are stuck from one poll, and the
+    FNDH only has to count the ones that have a smartbox. Ports without
+    a smartbox are not counted. The stuck state is delivered to the FNDH
+    as a Tango change event from the PaSD bus.
 
     :param healthful_fndh_device: the device under test.
+    :param mock_pasdbus: the mock PaSD bus that the device subscribes to.
     :param change_event_callbacks: a collection of change event callbacks.
     """
-
-    def push_port_attribute(attr_name: str, powered_ports: list[int]) -> None:
-        healthful_fndh_device.CallAttributeCallback(
-            json.dumps(
-                {
-                    "attr_name": attr_name,
-                    "attr_value": [
-                        port in powered_ports
-                        for port in range(1, PasdData.NUMBER_OF_FNDH_PORTS + 1)
-                    ],
-                    "timestamp": datetime.now(timezone.utc).timestamp(),
-                }
-            )
-        )
-
-    # Bring the device ONLINE and ON; ALARM is only reachable from ON.
-    healthful_fndh_device.subscribe_event(
-        "state",
-        tango.EventType.CHANGE_EVENT,
-        change_event_callbacks["state"],
-    )
-    change_event_callbacks["state"].assert_change_event(tango.DevState.DISABLE)
-    healthful_fndh_device.adminMode = AdminMode.ONLINE
-    change_event_callbacks["state"].assert_change_event(tango.DevState.UNKNOWN)
-    change_event_callbacks["state"].assert_change_event(tango.DevState.ON)
-
-    # Baseline: every port off, sensed and control agree.
-    push_port_attribute("portspowercontrol", [])
-    push_port_attribute("portspowersensed", [])
+    assert list(healthful_fndh_device.portsWithSmartbox) == [1, 2, 3]
     healthful_fndh_device.subscribe_event(
         "numberOfStuckOnSmartboxPorts",
         tango.EventType.CHANGE_EVENT,
-        change_event_callbacks["attribute"],
+        change_event_callbacks["numberOfStuckOnSmartboxPorts"],
     )
-    change_event_callbacks["attribute"].assert_change_event(0)
+    healthful_fndh_device.subscribe_event(
+        "numberOfStuckOffSmartboxPorts",
+        tango.EventType.CHANGE_EVENT,
+        change_event_callbacks["numberOfStuckOffSmartboxPorts"],
+    )
+    change_event_callbacks["numberOfStuckOnSmartboxPorts"].assert_change_event(None)
+    change_event_callbacks["numberOfStuckOffSmartboxPorts"].assert_change_event(None)
 
-    # Port 1 has a smartbox. Its sensed power arrives first ...
-    push_port_attribute("portspowersensed", [1])
-    # ... and is not yet reported as a stuck port,
-    assert healthful_fndh_device.state() == tango.DevState.ON
-    assert healthful_fndh_device.numberOfStuckOnSmartboxPorts == 0
-    # ... because the control value arrives straight afterwards.
-    push_port_attribute("portspowercontrol", [1])
+    healthful_fndh_device.adminMode = AdminMode.ONLINE
 
-    assert healthful_fndh_device.state() == tango.DevState.ON
-    assert healthful_fndh_device.numberOfStuckOnSmartboxPorts == 0
-    change_event_callbacks["attribute"].assert_not_called()
-    change_event_callbacks["state"].assert_not_called()
+    # The device pushes the current value of these attributes again whenever
+    # their alarm configuration changes, so allow for a repeat of the
+    # previous value ahead of the one we are waiting for.
+
+    # Nothing is stuck.
+    all_ok = ["OK"] * PasdData.NUMBER_OF_FNDH_PORTS
+    mock_pasdbus.push_change_event("fndhPortsStuckState", all_ok)
+    change_event_callbacks["numberOfStuckOnSmartboxPorts"].assert_change_event(
+        0, lookahead=3, consume_nonmatches=True
+    )
+    change_event_callbacks["numberOfStuckOffSmartboxPorts"].assert_change_event(
+        0, lookahead=3, consume_nonmatches=True
+    )
+
+    # Ports 1 and 2 have a smartbox, and are stuck ON and stuck OFF.
+    # Ports 4 and 5 do not have a smartbox, so they are not counted.
+    stuck_state = list(all_ok)
+    stuck_state[0] = "STUCK_ON"
+    stuck_state[1] = "STUCK_OFF"
+    stuck_state[3] = "STUCK_ON"
+    stuck_state[4] = "STUCK_OFF"
+    mock_pasdbus.push_change_event("fndhPortsStuckState", stuck_state)
+    change_event_callbacks["numberOfStuckOnSmartboxPorts"].assert_change_event(
+        1, lookahead=3, consume_nonmatches=True
+    )
+    change_event_callbacks["numberOfStuckOffSmartboxPorts"].assert_change_event(
+        1, lookahead=3, consume_nonmatches=True
+    )
+
+    # The faults clear.
+    mock_pasdbus.push_change_event("fndhPortsStuckState", all_ok)
+    change_event_callbacks["numberOfStuckOnSmartboxPorts"].assert_change_event(
+        0, lookahead=3, consume_nonmatches=True
+    )
+    change_event_callbacks["numberOfStuckOffSmartboxPorts"].assert_change_event(
+        0, lookahead=3, consume_nonmatches=True
+    )
 
 
 def test_cached_power_state_applied_when_communication_established(
