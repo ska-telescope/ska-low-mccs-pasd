@@ -602,7 +602,12 @@ class FndhComponentManager(TaskExecutorComponentManager):
             else:
                 self.logger.debug(msg)
             self._power_state = power_state
-            self._update_component_state(power=power_state)
+            # Port events can arrive before communication is reported as
+            # ESTABLISHED. Remember the power state, but only push it once
+            # we are communicating; the device applies the remembered state
+            # when communication becomes established.
+            if self.communication_state == CommunicationStatus.ESTABLISHED:
+                self._update_component_state(power=power_state)
 
     @check_communicating
     def write_attribute(

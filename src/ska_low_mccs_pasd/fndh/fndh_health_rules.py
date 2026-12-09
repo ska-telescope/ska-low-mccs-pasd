@@ -35,37 +35,33 @@ def merge_dicts(dict1: dict[str, Any], dict2: dict[str, Any]) -> dict[str, Any]:
     return {**dict1, **dict2}
 
 
-def _calculate_pdoc_fault(
-    power_sensed: bool, power_control: bool, port_number: int
-) -> tuple[bool, str]:
+def _calculate_pdoc_fault(port_stuck_state: str, port_number: int) -> tuple[bool, str]:
     """
     Calculate if the pdoc is faulty.
+
+    The stuck state is worked out by the PaSD bus from the PDOC Hot Swap
+    Controller (sensed) and the PDOC port power control, which it reads
+    together in one poll.
 
     Below is a summary of evaluation:
 
     :example:
-        >>> [power_sensed, power_control] -> isFaulty:
-        >>> [True, True] -> False
-        >>> [False, True] -> True, PDOC stuck OFF,
+        >>> port_stuck_state -> isFaulty:
+        >>> "OK" -> False
+        >>> "STUCK_OFF" -> True, PDOC stuck OFF,
         >>> could be a fault within the PDOC, damaged PDOC cable, or faulty SMART Box EP
-        >>> [True, False] -> True, PDOC stuck ON, fault within the PDOC,
+        >>> "STUCK_ON" -> True, PDOC stuck ON, fault within the PDOC,
         >>> cannot turn OFF PDOC port
         >>> in response to a POWERDOWN from the SMART Box
-        >>> [False, False] -> False
 
-
-    :param power_sensed: PDOC Hot Swap Controller ON/OFF.
-        False is OFF, True is ON.
-    :param power_control: PDOC port power control ON/OFF.
-        False = Control line to PDOC is OFF. PDOC port cannot be turned ON.
-        True = Control line to PDOC is ON. PDOC port can be turned ON
+    :param port_stuck_state: "OK", "STUCK_ON" or "STUCK_OFF".
     :param port_number: the id given to the port of interest,
         for informational purposes only.
 
     :returns: a tuple with the fault state of the pdoc port and
         a message with information.
     """
-    if power_control and not power_sensed:
+    if port_stuck_state == "STUCK_OFF":
         return (
             True,
             (
@@ -74,7 +70,7 @@ def _calculate_pdoc_fault(
                 "damaged PDOC cable, or faulty SMART Box EP"
             ),
         )
-    if power_sensed and not power_control:
+    if port_stuck_state == "STUCK_ON":
         return (
             True,
             (
@@ -90,18 +86,15 @@ def _calculate_pdoc_fault(
 
 def _get_faulty_smartbox_reports(
     ports_with_smartbox: list[int],
-    ports_power_sensed: list[bool],
-    ports_power_control: list[bool],
+    ports_stuck_state: list[str],
 ) -> list[tuple[int, str]]:
     """
     Return a fault report for faulty smartbox.
 
     :param ports_with_smartbox: a list of the ids of the Fndh
         ports with a smartbox attached (1 based).
-    :param ports_power_sensed: a list for booleans to represent
-        the state of the PDOC Hot Swap Controller True being ON.
-    :param ports_power_control: a list for booleans to represent
-        the state of the PDOC port power control, True being ON.
+    :param ports_stuck_state: the stuck state of each FNDH port (1 based
+        in the port number): "OK", "STUCK_ON" or "STUCK_OFF".
 
     :returns: a list of tuples containing the faulty port with
         a message for information
@@ -109,11 +102,8 @@ def _get_faulty_smartbox_reports(
     report: list[tuple[int, str]] = []
 
     for port_no in ports_with_smartbox:
-        power_control = ports_power_control[port_no - 1]
-        power_sensed = ports_power_sensed[port_no - 1]
         is_faulty, message = _calculate_pdoc_fault(
-            power_sensed=power_sensed,
-            power_control=power_control,
+            port_stuck_state=ports_stuck_state[port_no - 1],
             port_number=port_no,
         )
         if is_faulty:
@@ -125,8 +115,7 @@ def _get_faulty_smartbox_reports(
 def _generate_smartbox_pdoc_fault_report(
     percentage_threshold: float,
     ports_with_smartbox: list[int],
-    ports_power_sensed: list[bool],
-    ports_power_control: list[bool],
+    ports_stuck_state: list[str],
 ) -> str | None:
     """
     Return a fault report when exceeding thresholds.
@@ -135,10 +124,8 @@ def _generate_smartbox_pdoc_fault_report(
         check the fault smarbox configured ports against.
     :param ports_with_smartbox: a list of the ids of the Fndh
         ports with a smartbox attached (1 based).
-    :param ports_power_sensed: a list for booleans to represent
-        the state of the PDOC Hot Swap Controller True being ON.
-    :param ports_power_control: a list for booleans to represent
-        the state of the PDOC port power control, True being ON.
+    :param ports_stuck_state: the stuck state of each FNDH port (1 based
+        in the port number): "OK", "STUCK_ON" or "STUCK_OFF".
 
     :return: a string with the fault report, or None if
         the number of faults do not exceed thresholds.
@@ -148,8 +135,7 @@ def _generate_smartbox_pdoc_fault_report(
 
     faulty_smartbox_reports: list[tuple[int, str]] = _get_faulty_smartbox_reports(
         ports_with_smartbox=ports_with_smartbox,
-        ports_power_sensed=ports_power_sensed,
-        ports_power_control=ports_power_control,
+        ports_stuck_state=ports_stuck_state,
     )
     if faulty_smartbox_reports:
         faulty_ports, fault_reports = zip(*faulty_smartbox_reports, strict=True)
@@ -283,8 +269,7 @@ class FndhHealthRules(HealthRules):
         """
         unknown_points: list[str] = []
 
-        ports_power_sensed = kwargs.get("ports_power_sensed")
-        ports_power_control = kwargs.get("ports_power_control")
+        ports_stuck_state = kwargs.get("ports_stuck_state")
         ports_with_smartbox = kwargs.get("ports_with_smartbox")
         pasd_status = kwargs.get("status")
 
@@ -296,17 +281,12 @@ class FndhHealthRules(HealthRules):
                 "This should be written to by FieldStation."
             )
 
-        if (
-            ports_power_sensed is None
-            or ports_power_control is None
-            or ports_with_smartbox is None
-        ):
+        if ports_stuck_state is None or ports_with_smartbox is None:
             # Unable to determine if smartbox configure ports are faulty.
             unknown_points.append(
                 "Unable to evaluate PDOC port faults in configured smartbox: "
                 f"{ports_with_smartbox=}, "
-                f"{ports_power_control=}, "
-                f"{ports_power_sensed=}, "
+                f"{ports_stuck_state=}, "
             )
         if pasd_status is None:
             unknown_points.append(
@@ -354,14 +334,13 @@ class FndhHealthRules(HealthRules):
             >>> }
             >>> kwargs = {
             >>>    "ports_with_smartbox": [1,2,6],
-            >>>    "ports_power_control": [True]*28,
+            >>>    "ports_stuck_state": ["OK"]*28,
             >>>     "status": "OK",
             >>> }
             >>> failed_rule(monitoring_points=monitoring_points, **kwargs)
         """
         failed_points: list[str] = []
-        ports_power_sensed = kwargs.get("ports_power_sensed")
-        ports_power_control = kwargs.get("ports_power_control")
+        ports_stuck_state = kwargs.get("ports_stuck_state")
         ports_with_smartbox = kwargs.get("ports_with_smartbox")
         pasd_status = kwargs.get("status")
 
@@ -372,16 +351,15 @@ class FndhHealthRules(HealthRules):
             failed_points.append(f"FNDH is reporting {pasd_status}.")
 
         # Only evaluate pdoc faults if we can work out this information.
-        if (ports_with_smartbox is not None and len(ports_with_smartbox) > 0) and (
-            ports_power_sensed is not None and ports_power_control is not None
-        ):
+        if (
+            ports_with_smartbox is not None and len(ports_with_smartbox) > 0
+        ) and ports_stuck_state is not None:
             smartbox_pdoc_fault = _generate_smartbox_pdoc_fault_report(
                 percentage_threshold=self._thresholds[
                     "failed_percent_uncontrolled_smartbox"
                 ],
                 ports_with_smartbox=ports_with_smartbox,
-                ports_power_sensed=ports_power_sensed,
-                ports_power_control=ports_power_control,
+                ports_stuck_state=ports_stuck_state,
             )
             if smartbox_pdoc_fault:
                 failed_points.append(smartbox_pdoc_fault)
@@ -427,14 +405,13 @@ class FndhHealthRules(HealthRules):
             >>>    "pasd_power": PowerState.ON,
             >>>    "ignore_pasd_power": True,
             >>>    "ports_with_smartbox": [1,2,6],
-            >>>    "ports_power_control": [True]*28,
+            >>>    "ports_stuck_state": ["OK"]*28,
             >>>     "status": "OK",
             >>> }
             >>> degraded_rule(monitoring_points=monitoring_points, **kwargs)
         """
         degraded_points: list[str] = []
-        ports_power_sensed = kwargs.get("ports_power_sensed")
-        ports_power_control = kwargs.get("ports_power_control")
+        ports_stuck_state = kwargs.get("ports_stuck_state")
         ports_with_smartbox = kwargs.get("ports_with_smartbox")
         pasd_status = kwargs.get("status")
 
@@ -442,17 +419,16 @@ class FndhHealthRules(HealthRules):
             degraded_points.append(f"FNDH is reporting {pasd_status}.")
 
         # Only evaluate pdoc faults if we can work out this information.
-        if (ports_with_smartbox is not None and len(ports_with_smartbox) > 0) and (
-            ports_power_sensed is not None and ports_power_control is not None
-        ):
+        if (
+            ports_with_smartbox is not None and len(ports_with_smartbox) > 0
+        ) and ports_stuck_state is not None:
             smartbox_pdoc_fault_message: str | None = (
                 _generate_smartbox_pdoc_fault_report(
                     percentage_threshold=self._thresholds[
                         "degraded_percent_uncontrolled_smartbox"
                     ],
                     ports_with_smartbox=ports_with_smartbox,
-                    ports_power_sensed=ports_power_sensed,
-                    ports_power_control=ports_power_control,
+                    ports_stuck_state=ports_stuck_state,
                 )
             )
             if smartbox_pdoc_fault_message:

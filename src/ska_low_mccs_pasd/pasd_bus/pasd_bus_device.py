@@ -282,6 +282,14 @@ class MccsPasdBus(MccsBaseDevice[PasdBusComponentManager]):
             else:
                 self._setup_controller_attributes(controller)
 
+        # Not a register: derived from the FNDH's sensed and control port
+        # powers, which are read together in one poll.
+        self._setup_pasd_attribute(
+            "fndhPortsStuckState",
+            (str,),
+            max_dim_x=PasdData.NUMBER_OF_FNDH_PORTS,
+        )
+
         # Maintain a list of attributes which are normally only read once, on startup
         self._one_time_read_list = [
             attribute.tango_attribute_name
@@ -644,10 +652,20 @@ class MccsPasdBus(MccsBaseDevice[PasdBusComponentManager]):
         self: MccsPasdBus, device_id: int, attr_list: list[str], timestamp: float
     ) -> None:
         attributes_marked_invalid = []
-        for pasd_attribute_name in attr_list:
-            tango_attribute_name = self._get_tango_attribute_name(
-                device_id, pasd_attribute_name
+        tango_attribute_names = [
+            self._get_tango_attribute_name(device_id, pasd_attribute_name)
+            for pasd_attribute_name in attr_list
+        ]
+        # Mark fndhPortsStuckState INVALID with the attrs used to derive it.
+        if device_id == PasdData.FNDH_DEVICE_ID and any(
+            name in tango_attribute_names
+            for name in (
+                f"{PasdData.FNDH_PREFIX}PortsPowerSensed",
+                f"{PasdData.FNDH_PREFIX}PortsPowerControl",
             )
+        ):
+            tango_attribute_names.append("fndhPortsStuckState")
+        for tango_attribute_name in tango_attribute_names:
             # Only push out a change event and log message
             # if the attribute was previously valid
             if (
@@ -674,6 +692,41 @@ class MccsPasdBus(MccsBaseDevice[PasdBusComponentManager]):
             self.logger.debug(
                 f"Marking attributes invalid: {attributes_marked_invalid}"
             )
+
+    def _update_fndh_ports_stuck_state(
+        self: MccsPasdBus,
+        ports_power_sensed: list[bool],
+        ports_power_control: list[bool],
+        timestamp: float,
+    ) -> None:
+        """
+        Work out which FNDH ports are stuck, and publish the result.
+
+        The sensed and control values come from the same poll of the
+        FNDH, so they are consistent with one another. A port that is
+        sensed on but not controlled on is stuck ON; a port that is
+        controlled on but not sensed on is stuck OFF.
+
+        :param ports_power_sensed: whether each port is sensed as on.
+        :param ports_power_control: whether each port is controlled on.
+        :param timestamp: the time of the poll.
+        """
+        stuck_state = []
+        for sensed, controlled in zip(ports_power_sensed, ports_power_control):
+            if sensed and not controlled:
+                stuck_state.append("STUCK_ON")
+            elif controlled and not sensed:
+                stuck_state.append("STUCK_OFF")
+            else:
+                stuck_state.append("OK")
+
+        self._pasd_state["fndhPortsStuckState"].timestamp = timestamp
+        self._pasd_state["fndhPortsStuckState"].value = stuck_state
+        self._pasd_state["fndhPortsStuckState"].quality = AttrQuality.ATTR_VALID
+        self.shared_bus.emit(
+            "fndhPortsStuckState",
+            (stuck_state, timestamp, AttrQuality.ATTR_VALID),
+        )
 
     # pylint: disable=too-many-branches
     def _pasd_device_state_callback(  # noqa: C901
@@ -802,6 +855,19 @@ class MccsPasdBus(MccsBaseDevice[PasdBusComponentManager]):
                         self.component_manager.initialize_sb_input_voltage_thresholds(
                             device_id, self.SBInputVoltageThresholds
                         )
+
+        # Requires both to arrive at once. Anything else reintroduces the flake.
+        # Both are reported in a single poll anyway.
+        if (
+            device_id == PasdData.FNDH_DEVICE_ID
+            and "ports_power_sensed" in kwargs
+            and "ports_power_control" in kwargs
+        ):
+            self._update_fndh_ports_stuck_state(
+                kwargs["ports_power_sensed"],
+                kwargs["ports_power_control"],
+                timestamp,
+            )
 
         if updated_attributes:
             self.logger.debug(f"Updated PaSD state with values: {updated_attributes}")
@@ -1234,10 +1300,13 @@ class MccsPasdBus(MccsBaseDevice[PasdBusComponentManager]):
         """
         for controller in PasdData.CONTROLLERS_CONFIG.values():
             if controller.get("modbus_address") == device_id:
-                return [
+                subscriptions = [
                     controller["prefix"] + register["tango_attr_name"]
                     for register in controller["registers"].values()
                 ]
+                if device_id == PasdData.FNDH_DEVICE_ID:
+                    subscriptions.append("fndhPortsStuckState")
+                return subscriptions
         if device_id in self.connected_smartboxes:
             return [
                 PasdData.CONTROLLERS_CONFIG["FNSC"]["prefix"]

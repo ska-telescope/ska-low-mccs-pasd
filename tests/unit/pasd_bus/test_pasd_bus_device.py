@@ -27,6 +27,7 @@ from ska_low_pasd_driver.pasd_bus_simulator import PasdHardwareSimulator
 from ska_tango_testing.mock.placeholders import Anything, OneOf
 from ska_tango_testing.mock.tango import MockTangoEventCallbackGroup
 
+from ska_low_mccs_pasd import MccsPasdBus
 from ska_low_mccs_pasd.pasd_data import PasdData
 from tests.harness import INPUT_VOLTAGE_THRESHOLDS, PasdTangoTestHarness
 
@@ -57,6 +58,7 @@ def change_event_callbacks_fixture(
         "fndhLedPattern",
         "fndhPortsPowerSensed",
         "fndhPortsPowerControl",
+        "fndhPortsStuckState",
         "fndhOutsideTemperatureThresholds",
         "fndhFailedPollCount",
         "smartboxFailedPollCount",
@@ -90,6 +92,48 @@ def pasd_bus_device_fixture(
     harness.set_pasd_bus_simulator(mock_pasd_hw_simulators)
     harness.set_pasd_bus_device(
         station_label=station_label, polling_rate=0.1, device_polling_rate=0.1
+    )
+    with harness as context:
+        pasd_bus_device = context.get_pasd_bus_device()
+        pasd_bus_device.simulationMode = SimulationMode.TRUE
+        yield pasd_bus_device
+
+
+@pytest.fixture(name="patched_pasd_bus_device")
+def patched_pasd_bus_device_fixture(
+    mock_pasd_hw_simulators: dict[int, PasdHardwareSimulator],
+    station_label: str,
+) -> tango.DeviceProxy:
+    """
+    Fixture that returns a PaSD bus device that can be given poll responses.
+
+    :param mock_pasd_hw_simulators:
+        the FNDH and smartbox simulator backends that the TCP server will front,
+        each wrapped with a mock so that we can assert calls.
+    :param station_label: The label of the station under test.
+    :yield: a proxy to the PaSD bus Tango device under test.
+    """
+
+    class PatchedMccsPasdBus(MccsPasdBus):
+        """A PaSD bus device that can be given the response to a poll."""
+
+        @tango.server.command
+        def CallDeviceStateCallback(self, argin: str) -> None:
+            """
+            Give the device the response to a poll, as if the poller had received it.
+
+            :param argin: json-ified dict of the device id and the response.
+            """
+            response = json.loads(argin)
+            self._pasd_device_state_callback(response.pop("device_id"), **response)
+
+    harness = PasdTangoTestHarness(station_label=station_label)
+    harness.set_pasd_bus_simulator(mock_pasd_hw_simulators)
+    harness.set_pasd_bus_device(
+        station_label=station_label,
+        polling_rate=0.1,
+        device_polling_rate=0.1,
+        device_class=PatchedMccsPasdBus,
     )
     with harness as context:
         pasd_bus_device = context.get_pasd_bus_device()
@@ -915,6 +959,141 @@ def test_fndh_port_faults(
     )
     change_event_callbacks.assert_change_event(
         "fndhPortsPowerControl", fndh_ports_power_control, lookahead=2
+    )
+
+
+def test_fndh_ports_stuck_state(
+    pasd_bus_device: tango.DeviceProxy,
+    fndh_simulator: FndhSimulator,
+    change_event_callbacks: MockTangoEventCallbackGroup,
+) -> None:
+    """
+    Test the bus reports which FNDH ports are stuck ON or OFF, from one poll.
+
+    The sensed and control port powers are read together, so comparing
+    them here cannot see the transient mismatch that the FNDH sees when
+    it receives them as two separate events.
+
+    :param pasd_bus_device: a proxy to the PaSD bus device under test.
+    :param fndh_simulator: the FNDH simulator under test.
+    :param change_event_callbacks: dictionary of mock change event
+        callbacks with asynchrony support
+    """
+    connected_ports = [
+        port
+        for port, connected in enumerate(fndh_simulator.ports_connected, start=1)
+        if connected
+    ]
+    stuck_on_port, stuck_off_port = connected_ports[:2]
+
+    # Sensed ON with the control line OFF is stuck ON; sensed OFF with the
+    # control line ON is stuck OFF.
+    assert fndh_simulator.simulate_port_stuck_on(stuck_on_port)
+    assert fndh_simulator.simulate_port_stuck_off(stuck_off_port)
+    assert fndh_simulator.ports_power_sensed[stuck_on_port - 1] is True
+    assert fndh_simulator.ports_power_control[stuck_on_port - 1] is False
+    assert fndh_simulator.ports_power_sensed[stuck_off_port - 1] is False
+    assert fndh_simulator.ports_power_control[stuck_off_port - 1] is True
+
+    # Tango delivers a string array attribute's value as a tuple.
+    all_ok = ["OK"] * PasdData.NUMBER_OF_FNDH_PORTS
+    both_stuck = list(all_ok)
+    both_stuck[stuck_on_port - 1] = "STUCK_ON"
+    both_stuck[stuck_off_port - 1] = "STUCK_OFF"
+
+    pasd_bus_device.subscribe_event(
+        "state",
+        tango.EventType.CHANGE_EVENT,
+        change_event_callbacks["state"],
+    )
+    change_event_callbacks["state"].assert_change_event(tango.DevState.DISABLE)
+    pasd_bus_device.subscribe_event(
+        "fndhPortsStuckState",
+        tango.EventType.CHANGE_EVENT,
+        change_event_callbacks["fndhPortsStuckState"],
+    )
+    change_event_callbacks.assert_change_event("fndhPortsStuckState", None)
+
+    pasd_bus_device.adminMode = AdminMode.ONLINE  # type: ignore[assignment]
+    change_event_callbacks["state"].assert_change_event(tango.DevState.UNKNOWN)
+    change_event_callbacks["state"].assert_change_event(tango.DevState.ON)
+
+    change_event_callbacks.assert_change_event(
+        "fndhPortsStuckState", tuple(both_stuck), lookahead=2
+    )
+
+    # Both faults clear.
+    assert fndh_simulator.simulate_port_stuck_on(stuck_on_port, False)
+    assert fndh_simulator.simulate_port_stuck_off(stuck_off_port, False)
+    change_event_callbacks.assert_change_event(
+        "fndhPortsStuckState", tuple(all_ok), lookahead=3
+    )
+
+
+def test_fndh_ports_stuck_state_invalid_when_ports_read_fails(
+    patched_pasd_bus_device: tango.DeviceProxy,
+    change_event_callbacks: MockTangoEventCallbackGroup,
+) -> None:
+    """
+    Test the stuck state is marked invalid when the FNDH ports can't be read.
+
+    It is derived from the sensed and control port powers, so it is
+    marked invalid at the same time as they are.
+
+    :param patched_pasd_bus_device: a proxy to the PaSD bus device under test,
+        which can be given the response to a poll.
+    :param change_event_callbacks: dictionary of mock change event
+        callbacks with asynchrony support
+    """
+    pasd_bus_device = patched_pasd_bus_device
+    pasd_bus_device.subscribe_event(
+        "state",
+        tango.EventType.CHANGE_EVENT,
+        change_event_callbacks["state"],
+    )
+    change_event_callbacks["state"].assert_change_event(tango.DevState.DISABLE)
+    for attribute_name in ("fndhPortsPowerSensed", "fndhPortsStuckState"):
+        pasd_bus_device.subscribe_event(
+            attribute_name,
+            tango.EventType.CHANGE_EVENT,
+            change_event_callbacks[attribute_name],
+        )
+        change_event_callbacks.assert_change_event(attribute_name, None)
+
+    pasd_bus_device.adminMode = AdminMode.ONLINE  # type: ignore[assignment]
+    change_event_callbacks["state"].assert_change_event(tango.DevState.UNKNOWN)
+    change_event_callbacks["state"].assert_change_event(tango.DevState.ON)
+    change_event_callbacks.assert_change_event(
+        "fndhPortsStuckState",
+        ("OK",) * PasdData.NUMBER_OF_FNDH_PORTS,
+        lookahead=2,
+    )
+
+    # The response to a read of the FNDH's ports is an error, which names
+    # the attributes that could not be read.
+    pasd_bus_device.CallDeviceStateCallback(
+        json.dumps(
+            {
+                "device_id": PasdData.FNDH_DEVICE_ID,
+                "error": {"code": "read", "detail": "Modbus exception."},
+                "attributes": [
+                    "port_forcings",
+                    "ports_desired_power_when_online",
+                    "ports_desired_power_when_offline",
+                    "ports_power_sensed",
+                    "ports_power_control",
+                ],
+            }
+        )
+    )
+
+    # The attributes that are read from the registers are marked invalid ...
+    change_event_callbacks["fndhPortsPowerSensed"].assert_against_call(
+        attribute_quality=tango.AttrQuality.ATTR_INVALID, lookahead=15
+    )
+    # ... and so is the stuck state that is derived from them.
+    change_event_callbacks["fndhPortsStuckState"].assert_against_call(
+        attribute_quality=tango.AttrQuality.ATTR_INVALID, lookahead=15
     )
 
 

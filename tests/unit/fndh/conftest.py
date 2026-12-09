@@ -7,7 +7,9 @@
 # See LICENSE for more info.
 """This module defines a pytest harness for testing the MCCS Fndh."""
 
+import time
 import unittest.mock
+from typing import Any, Callable
 
 import pytest
 import tango
@@ -87,7 +89,57 @@ def mock_pasdbus_fixture() -> unittest.mock.Mock:
         value = type(thresholds[1])((thresholds[1] + thresholds[2]) / 2)
         builder.add_attribute(attr, value)
 
+    # Derived by the PaSD bus from the sensed and control port powers. No value
+    # until the test delivers one.
+    builder.add_attribute("fndhPortsStuckState", None)
+
     builder.add_command(
-        "GetPasdDeviceSubscriptions", list(attrs.keys()) + ["fndhPortsPowerSensed"]
+        "GetPasdDeviceSubscriptions",
+        list(attrs.keys()) + ["fndhPortsPowerSensed", "fndhPortsStuckState"],
     )
-    return builder()
+    mock_pasdbus = builder()
+
+    # The mock only reports an attribute's value once, when it is subscribed
+    # to. Remember the subscriptions so that tests can deliver change events
+    # to them, as the real PaSD bus would.
+    subscribed_callbacks: dict[str, list[Callable[[Any], None]]] = {}
+    subscribe_event = mock_pasdbus.subscribe_event.side_effect
+
+    def _subscribe_event(
+        attribute_name: str,
+        event_type: tango.EventType,
+        callback: Callable[[Any], None],
+        stateless: bool = False,
+    ) -> None:
+        subscribed_callbacks.setdefault(attribute_name, []).append(callback)
+        return subscribe_event(attribute_name, event_type, callback, stateless)
+
+    mock_pasdbus.subscribe_event.side_effect = _subscribe_event
+
+    def push_change_event(attribute_name: str, value: Any) -> None:
+        """
+        Deliver a change event, as a Tango event, to the subscribers of an attribute.
+
+        Waits for the attribute to be subscribed to, since the FNDH only
+        subscribes once it is put ONLINE.
+
+        :param attribute_name: the name of the attribute that has changed.
+        :param value: the new value of the attribute.
+        :raises TimeoutError: if nothing has subscribed to the attribute.
+        """
+        deadline = time.monotonic() + 10
+        while attribute_name not in subscribed_callbacks:
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"Nothing subscribed to {attribute_name}.")
+            time.sleep(0.05)
+        event = unittest.mock.Mock()
+        event.event = "change"
+        event.err = False
+        event.attr_value.name = attribute_name
+        event.attr_value.value = value
+        event.attr_value.quality = tango.AttrQuality.ATTR_VALID
+        for callback in subscribed_callbacks[attribute_name]:
+            callback(event)
+
+    mock_pasdbus.push_change_event = push_change_event
+    return mock_pasdbus

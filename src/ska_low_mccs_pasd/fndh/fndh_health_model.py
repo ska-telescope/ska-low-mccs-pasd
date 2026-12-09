@@ -28,7 +28,7 @@ class FndhHealthModel(BaseHealthModel):
     The monitoring_points key maps to a dictionary
     containing the current attribute values which are
     checked against the alarm thresholds. The
-    portspowersensed attribute is used to determine
+    portsstuckstate attribute is used to determine
     if the smartbox on the attached port is
     controllable.
 
@@ -39,8 +39,7 @@ class FndhHealthModel(BaseHealthModel):
         >>>     "ports_with_smartbox": [1, 3, 4, 6]
         >>>     "status": "OK",
         >>>     "monitoring_points" :{
-        >>>         "portspowercontrol" : [True] * 28,
-        >>>         "portspowersensed"  : [True] * 28,
+        >>>         "portsstuckstate" : ["OK"] * 28,
         >>>         ...
         >>>     }
         >>> }
@@ -125,11 +124,8 @@ class FndhHealthModel(BaseHealthModel):
         pasd_power = self._state.get("pasd_power")
         ignore_pasd_power = self._state.get("ignore_pasd_power")
         ports_with_smartbox = self._state.get("ports_with_smartbox")
-        ports_power_control = self._state.get("monitoring_points", {}).get(
-            "portspowercontrol"
-        )
-        ports_power_sensed = self._state.get("monitoring_points", {}).get(
-            "portspowersensed"
+        ports_stuck_state = self._state.get("monitoring_points", {}).get(
+            "portsstuckstate"
         )
         status = self._state.get("status")
 
@@ -139,8 +135,7 @@ class FndhHealthModel(BaseHealthModel):
                 pasd_power=pasd_power,
                 ignore_pasd_power=ignore_pasd_power,
                 ports_with_smartbox=ports_with_smartbox,
-                ports_power_control=ports_power_control,
-                ports_power_sensed=ports_power_sensed,
+                ports_stuck_state=ports_stuck_state,
                 status=status,
             )
             if result:
@@ -162,8 +157,7 @@ class FndhHealthModel(BaseHealthModel):
             >>>     "ignore_pasd_power": False
             >>>     "ports_with_smartbox": [1, 3, 4, 6]
             >>>     "monitoring_points" :{
-            >>>         "portspowercontrol" : [True] * 28,
-            >>>         "portspowersensed"  : [True] * 28,
+            >>>         "portsstuckstate" : ["OK"] * 28,
             >>>         ...
             >>>     }
             >>> }

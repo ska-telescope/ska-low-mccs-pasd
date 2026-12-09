@@ -16,6 +16,7 @@ from typing import Final, Iterator
 import numpy as np
 import pytest
 from ska_tango_testing.mock import MockCallable
+from ska_tango_testing.mock.placeholders import Anything
 
 from ska_low_mccs_pasd import PasdData
 from ska_low_mccs_pasd.pasd_bus.poll_failure_tracker import (
@@ -164,15 +165,26 @@ def test_sliding_window_updates(
         )
         on_changed_callback.assert_call(expected_snapshot, consume_nonmatches=True)
 
-    # After some time has passed, the window counters will decrease one by one
+    # After some time has passed, the window counter will decrease until
+    # all the failures have left the window. We don't assert that it takes
+    # every value on the way down: the prune timer is not exact, so when it
+    # runs late, two failures can leave the window in the same snapshot.
+    # What we can assert is that every snapshot has a smaller window count
+    # than the last (the tracker only emits snapshots that differ from the
+    # last one, and no failures are being added), and that the count ends
+    # at zero. Only the window counter changes; the totals stay as they were.
     time.sleep(1)
-    for window in range(n_failures - 1, 0, -1):
-        updated_snapshot = PollFailureSnapshot(
+    previous_window = n_failures
+    while previous_window > 0:
+        call = on_changed_callback.assert_call(Anything)
+        (snapshot,) = call["call_args"]
+        assert snapshot == PollFailureSnapshot(
             fndh_total=n_failures,
             fncc_total=0,
             smartbox_totals=tuple([0] * N_SMARTBOXES),
-            fndh_in_window=window,
+            fndh_in_window=snapshot.fndh_in_window,
             fncc_in_window=0,
             smartbox_in_window=tuple([0] * N_SMARTBOXES),
         )
-        on_changed_callback.assert_call(updated_snapshot, consume_nonmatches=True)
+        assert 0 <= snapshot.fndh_in_window < previous_window
+        previous_window = snapshot.fndh_in_window
