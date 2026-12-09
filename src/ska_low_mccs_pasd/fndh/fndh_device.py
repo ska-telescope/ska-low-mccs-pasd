@@ -140,6 +140,7 @@ class MccsFNDH(MccsBaseDevice[FndhComponentManager]):
         self.component_manager: FndhComponentManager
         self._nof_stuck_on_smartbox_ports: Optional[int] = None
         self._nof_stuck_off_smartbox_ports: Optional[int] = None
+        self._ports_stuck_state: list[str] = []
         self.power_state: PowerState | None = None
 
         self._db_connection: PasdDatabase
@@ -152,7 +153,7 @@ class MccsFNDH(MccsBaseDevice[FndhComponentManager]):
         # Health monitor points contains a cache of monitoring points as they
         # are updated in a poll. When communication is lost this cache is
         # reset to empty again.
-        self._health_monitor_points: dict[str, list[float]] = {}
+        self._health_monitor_points: dict[str, list[float] | list[str]] = {}
         self._ports_with_smartbox: list[int] = self.PortsWithSmartbox
 
     def init_device(self: MccsFNDH) -> None:
@@ -1087,6 +1088,11 @@ class MccsFNDH(MccsBaseDevice[FndhComponentManager]):
         :param: timestamp: the timestamp for the current change
         :param: attr_quality: the quality factor for the attribute
         """
+        if attr_name == "portsstuckstate":
+            # Not a register: this is derived by the PaSD bus from a single
+            # poll of the sensed and control port powers.
+            self._ports_stuck_state_changed(attr_value)
+            return
         try:
             assert (
                 len(
@@ -1163,57 +1169,60 @@ class MccsFNDH(MccsBaseDevice[FndhComponentManager]):
                         else:
                             self.threshold_fault = False
                     self._component_state_changed_callback()
-            if attr_name in ("portspowersensed", "portspowercontrol"):
-                self._evaluate_faulty_ports()
         except AssertionError:
             self.logger.error(f"""The attribute {attr_name} pushed from MccsPasdBus
                 device does not exist in MccsFNDH""")
 
+    def _ports_stuck_state_changed(self: MccsFNDH, ports_stuck_state: Any) -> None:
+        """
+        Handle a new stuck state for the FNDH ports.
+
+        :param ports_stuck_state: the state of each FNDH port, one of
+            "OK", "STUCK_ON" or "STUCK_OFF", or None if the PaSD bus has
+            marked it invalid. The last known state is kept in that case.
+        """
+        if ports_stuck_state is None:
+            return
+        self._ports_stuck_state = list(ports_stuck_state)
+        self._evaluate_faulty_ports()
+        if self._health_model is not None:
+            self._health_monitor_points["portsstuckstate"] = self._ports_stuck_state
+            self._health_model.update_state(
+                monitoring_points=self._health_monitor_points
+            )
+
     def _evaluate_faulty_ports(self: MccsFNDH) -> None:
-        port_power_control = self._fndh_attributes.get("portspowercontrol")
-        port_power_sensed = self._fndh_attributes.get("portspowersensed")
-        if (
-            port_power_control is not None
-            and port_power_control.value is not None
-            and port_power_sensed is not None
-            and port_power_sensed.value is not None
-        ):
-            nof_stuck_off_smartbox_ports = sum(
-                not powered and controlled
-                for i, (powered, controlled) in enumerate(
-                    zip(port_power_sensed.value, port_power_control.value),
-                    start=1,
-                )
-                if i in self._ports_with_smartbox
+        """Count the stuck ports that have a smartbox configured."""
+        nof_stuck_off_smartbox_ports = sum(
+            state == "STUCK_OFF"
+            for port, state in enumerate(self._ports_stuck_state, start=1)
+            if port in self._ports_with_smartbox
+        )
+        nof_stuck_on_smartbox_ports = sum(
+            state == "STUCK_ON"
+            for port, state in enumerate(self._ports_stuck_state, start=1)
+            if port in self._ports_with_smartbox
+        )
+        if nof_stuck_off_smartbox_ports != self._nof_stuck_off_smartbox_ports:
+            self._nof_stuck_off_smartbox_ports = nof_stuck_off_smartbox_ports
+            self.push_change_event(
+                "numberOfStuckOffSmartboxPorts",
+                self._nof_stuck_off_smartbox_ports,
             )
-            nof_stuck_on_smartbox_ports = sum(
-                powered and not controlled
-                for i, (powered, controlled) in enumerate(
-                    zip(port_power_sensed.value, port_power_control.value),
-                    start=1,
-                )
-                if i in self._ports_with_smartbox
+            self.push_archive_event(
+                "numberOfStuckOffSmartboxPorts",
+                self._nof_stuck_off_smartbox_ports,
             )
-            if nof_stuck_off_smartbox_ports != self._nof_stuck_off_smartbox_ports:
-                self._nof_stuck_off_smartbox_ports = nof_stuck_off_smartbox_ports
-                self.push_change_event(
-                    "numberOfStuckOffSmartboxPorts",
-                    self._nof_stuck_off_smartbox_ports,
-                )
-                self.push_archive_event(
-                    "numberOfStuckOffSmartboxPorts",
-                    self._nof_stuck_off_smartbox_ports,
-                )
-            if nof_stuck_on_smartbox_ports != self._nof_stuck_on_smartbox_ports:
-                self._nof_stuck_on_smartbox_ports = nof_stuck_on_smartbox_ports
-                self.push_change_event(
-                    "numberOfStuckOnSmartboxPorts",
-                    self._nof_stuck_on_smartbox_ports,
-                )
-                self.push_archive_event(
-                    "numberOfStuckOnSmartboxPorts",
-                    self._nof_stuck_on_smartbox_ports,
-                )
+        if nof_stuck_on_smartbox_ports != self._nof_stuck_on_smartbox_ports:
+            self._nof_stuck_on_smartbox_ports = nof_stuck_on_smartbox_ports
+            self.push_change_event(
+                "numberOfStuckOnSmartboxPorts",
+                self._nof_stuck_on_smartbox_ports,
+            )
+            self.push_archive_event(
+                "numberOfStuckOnSmartboxPorts",
+                self._nof_stuck_on_smartbox_ports,
+            )
 
     @staticmethod
     def _convert_status_to_quality(pasd_status: Optional[str]) -> tango.AttrQuality:
