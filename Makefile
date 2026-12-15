@@ -172,8 +172,8 @@ endif
 ########################################################################
 # HELMFILE
 ########################################################################
-helmfile-lint:
-	SKIPDEPS=""
+helmfile-lint: telmodel-deps
+	SKIPDEPS=""; \
 	for environment in minikube-ci stfc-ci; do \
         echo "Linting helmfile against environment '$$environment'" ; \
 		helmfile -e $$environment lint $$SKIPDEPS; \
@@ -183,7 +183,7 @@ helmfile-lint:
 		break ; \
 		fi ; \
 		SKIPDEPS="--skip-deps" ; \
-	done
+	done ; \
 	exit $$EXIT_CODE
 
 .PHONY: helmfile-lint
