@@ -276,7 +276,7 @@ intersphinx_mapping = {
     "numpy": ("https://numpy.org/doc/1.25/", None),
     "pytango": ("https://pytango.readthedocs.io/en/v9.5.1/", None),
     "ska-control-model": (
-        "https://developer.skao.int/projects/ska-control-model/en/0.3.1/",
+        "https://ska-telescope-ska-control-model.readthedocs.io/en/0.3.1/",
         None,
     ),
     "ska-tango-base": (
@@ -284,11 +284,11 @@ intersphinx_mapping = {
         None,
     ),
     "ska-low-mccs-common": (
-        "https://developer.skao.int/projects/ska-low-mccs-common/en/0.9.1/",
+        "https://ska-telescope-ska-low-mccs-common.readthedocs.io/en/0.9.1/",
         None,
     ),
     "ska-ser-devices": (
-        "https://developer.skao.int/projects/ska-ser-devices/en/0.2.0/",
+        "https://ska-telescope-ska-ser-devices.readthedocs.io/en/0.2.0/",
         None,
     ),
 }
