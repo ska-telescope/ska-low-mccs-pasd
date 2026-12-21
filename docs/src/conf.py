@@ -7,6 +7,7 @@ Standard sphinx config file.
 
 import os
 import sys
+from datetime import timezone
 
 # WORKAROUND: https://github.com/sphinx-doc/sphinx/issues/9243
 import sphinx.builders.html
@@ -120,9 +121,12 @@ extensions = [
     "sphinx.ext.intersphinx",
     "sphinx_autodoc_typehints",
     "sphinxcontrib.plantuml",
+    "sphinx_last_updated_by_git",
+    "myst_parser",
 ]
 autoclass_content = "class"
 plantuml_syntax_error_image = True
+git_last_updated_timezone = timezone.utc
 
 
 # Add any paths that contain templates here, relative to this directory.
@@ -273,7 +277,7 @@ intersphinx_mapping = {
     "numpy": ("https://numpy.org/doc/1.25/", None),
     "pytango": ("https://pytango.readthedocs.io/en/v9.5.1/", None),
     "ska-control-model": (
-        "https://developer.skao.int/projects/ska-control-model/en/0.3.1/",
+        "https://ska-telescope-ska-control-model.readthedocs.io/en/0.3.1/",
         None,
     ),
     "ska-tango-base": (
@@ -281,11 +285,11 @@ intersphinx_mapping = {
         None,
     ),
     "ska-low-mccs-common": (
-        "https://developer.skao.int/projects/ska-low-mccs-common/en/0.9.1/",
+        "https://ska-telescope-ska-low-mccs-common.readthedocs.io/en/0.9.1/",
         None,
     ),
     "ska-ser-devices": (
-        "https://developer.skao.int/projects/ska-ser-devices/en/0.2.0/",
+        "https://ska-telescope-ska-ser-devices.readthedocs.io/en/0.2.0/",
         None,
     ),
 }

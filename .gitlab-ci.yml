@@ -37,6 +37,11 @@ include:
     - gitlab-ci/python.yml
     - gitlab-ci/docs-build.yml
 
+docs-build:
+  variables:
+    # sphinx-last-updated-by-git needs the full history to date each page
+    GIT_DEPTH: 0
+
 python-test:
   artifacts:
     paths:
